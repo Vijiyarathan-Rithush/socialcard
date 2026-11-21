@@ -10,6 +10,12 @@ A Java 25 library for creating, reading and writing NDEF messages on NTAG215 tag
 
 </div>
 
+## Illustrated demo
+
+[![Animated demo showing SocialCard writing a URL to an NTAG215 and opening it on a phone](docs/media/socialcard-demo.gif)](docs/media/socialcard-demo.mp4?raw=true)
+
+[Watch or download the 14-second MP4](docs/media/socialcard-demo.mp4?raw=true).
+
 ## What it does
 
 SocialCard connects to an NFC card through a PC/SC reader and stores NDEF messages
@@ -36,14 +42,13 @@ The project has been tested with an ACS ACR122U reader and NTAG215 tags.
 
 ## Installation
 
-SocialCard `0.1.1` is available on Maven Central. Add the dependency to your
-application's `pom.xml`; no local build or custom Maven repository is needed.
+Add SocialCard `1.0.3` to your application's `pom.xml`.
 
 ```xml
 <dependency>
     <groupId>io.github.vijiyarathan-rithush</groupId>
     <artifactId>socialcard</artifactId>
-    <version>0.1.1</version>
+    <version>1.0.3</version>
 </dependency>
 ```
 
