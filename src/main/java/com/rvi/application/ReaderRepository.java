@@ -3,6 +3,7 @@ package com.rvi.application;
 import com.rvi.domain.NDefMessage;
 import com.rvi.application.exception.CardCapacityException;
 import com.rvi.application.exception.ReaderServiceException;
+import com.rvi.application.exception.TlvException;
 
 import javax.smartcardio.CardChannel;
 import javax.smartcardio.CardException;
@@ -19,7 +20,7 @@ public final class ReaderRepository implements IReaderRepository
     private static final int TERMINATOR = 0xFE;
 
     private static final int EMPTY_NDEF_LENGTH = 0x00;
-    private static final byte PADDING_BYTE = 0x00;
+    private static final int INCOMPLETE_WRITE_MASK = 0x80;
 
     private static final int PAGE_SIZE_BYTES = 4;
     private static final int FIRST_USER_PAGE = 4;
@@ -78,9 +79,12 @@ public final class ReaderRepository implements IReaderRepository
         final byte[] data = tlvEncoder.encode(message);
         final int capacity = readNdefCapacity(true);
         final int paddedLength = paddedLength(data.length, capacity);
-        final byte[] padded = Arrays.copyOf(data, paddedLength);
+        final int previousLength = readPreviousLength(capacity);
+        final byte[] padded = Arrays.copyOf(data, Math.max(previousLength, paddedLength));
 
-        writePage(FIRST_USER_PAGE, new byte[] {(byte) NDEF_TLV, (byte) EMPTY_NDEF_LENGTH, (byte) TERMINATOR, PADDING_BYTE});
+        // Keep the affected page count after the terminator so a later write can finish clearing it.
+        final byte pendingPages = (byte) (INCOMPLETE_WRITE_MASK | padded.length / PAGE_SIZE_BYTES);
+        writePage(FIRST_USER_PAGE, new byte[] {(byte) NDEF_TLV, (byte) EMPTY_NDEF_LENGTH, (byte) TERMINATOR, pendingPages});
 
         for (int offset = PAGE_SIZE_BYTES; offset < padded.length; offset += PAGE_SIZE_BYTES)
         {
@@ -88,6 +92,11 @@ public final class ReaderRepository implements IReaderRepository
             final byte[] pageData = Arrays.copyOfRange(padded, offset, offset + PAGE_SIZE_BYTES);
 
             writePage(page, pageData);
+
+            if (offset >= paddedLength && !Arrays.equals(pageData, readPage(page)))
+            {
+                throw new ReaderServiceException("Could not clear previous NDEF data on page " + page);
+            }
         }
 
         writePage(FIRST_USER_PAGE, Arrays.copyOfRange(padded, 0, PAGE_SIZE_BYTES));
@@ -96,6 +105,34 @@ public final class ReaderRepository implements IReaderRepository
         {
             throw new ReaderServiceException("Verification failed");
         }
+    }
+
+    private int readPreviousLength(final int capacity) throws CardException
+    {
+        final byte[] firstPage = readPage(FIRST_USER_PAGE);
+        final int length = tlvDecoder.encodedLength(firstPage);
+        final int paddedLength = paddedLength(length, capacity);
+        final int terminatorOffset = length - 1;
+        final int pageOffset = terminatorOffset / PAGE_SIZE_BYTES;
+        final byte[] lastPage = pageOffset == 0 ? firstPage : readPage(FIRST_USER_PAGE + pageOffset);
+
+        if (Byte.toUnsignedInt(lastPage[terminatorOffset % PAGE_SIZE_BYTES]) != TERMINATOR)
+        {
+            throw new TlvException("Missing TLV terminator in the existing tag layout");
+        }
+
+        final int pendingPages = Byte.toUnsignedInt(firstPage[PAGE_SIZE_BYTES - 1]);
+        if (length == 3 && (pendingPages & INCOMPLETE_WRITE_MASK) != 0)
+        {
+            final int pendingLength = (pendingPages & ~INCOMPLETE_WRITE_MASK) * PAGE_SIZE_BYTES;
+            if (pendingLength < 2 * PAGE_SIZE_BYTES)
+            {
+                throw new TlvException("Invalid page count for an incomplete NDEF write");
+            }
+            return paddedLength(pendingLength, capacity);
+        }
+
+        return paddedLength;
     }
 
     private int readNdefCapacity(final boolean writing)

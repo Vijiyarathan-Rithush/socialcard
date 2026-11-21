@@ -78,7 +78,8 @@ Use `ReaderService.listReaders()` to get exact reader names without a card.
 
 `connect()` fails immediately if the reader or card is unavailable. `close()` calls
 `disconnect()` automatically. You can also call `disconnect()` explicitly; repeated
-calls are safe, and the service can reconnect afterward.
+calls are safe, and the service can reconnect afterward. Only one SocialCard-owned
+connection per reader can be open at a time.
 
 ## Create content
 
@@ -258,8 +259,11 @@ encoding, capacity checks, card communication and write verification.
 - The supported layout starts with an NDEF TLV and ends with a terminator.
   Preceding control TLVs, chunked content and record IDs are not supported.
 - Raw reads validate NDEF structure. Typed reads additionally validate the supported payload formats.
-- Writing replaces the current NDEF message. Removing the card during a write can
-  leave incomplete content; writing is not an atomic operation.
+- Writing requires a supported NDEF TLV layout, including the factory-formatted
+  empty NTAG215. Replacing a longer message also clears the previously occupied
+  pages through its terminator. Removing the card during a write can leave an empty
+  message. A later SocialCard write uses the saved page count to finish clearing
+  the affected area before committing the replacement.
 
 ## Troubleshooting
 

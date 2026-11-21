@@ -2,6 +2,7 @@ package com.rvi.domain;
 
 import com.rvi.domain.exception.NDefValueException;
 
+import java.nio.charset.StandardCharsets;
 import java.util.IllformedLocaleException;
 import java.util.Locale;
 
@@ -12,6 +13,11 @@ public record NDefText(String text, String language) implements NDefContent
         if (text == null || text.isEmpty())
         {
             throw new NDefValueException("Text is missing or empty");
+        }
+
+        if (!StandardCharsets.UTF_8.newEncoder().canEncode(text))
+        {
+            throw new NDefValueException("Text must contain valid Unicode");
         }
 
         if (language == null || language.isEmpty() || language.length() > 63 || !language.matches("[A-Za-z0-9-]+"))

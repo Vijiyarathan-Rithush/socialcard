@@ -8,7 +8,8 @@ public record NDefWifi(String ssid, WifiAuthentication authentication, WifiEncry
 {
     public NDefWifi
     {
-        if (ssid == null || ssid.isEmpty() || ssid.getBytes(StandardCharsets.UTF_8).length > 32)
+        if (ssid == null || ssid.isEmpty() || !StandardCharsets.UTF_8.newEncoder().canEncode(ssid)
+                || ssid.getBytes(StandardCharsets.UTF_8).length > 32)
         {
             throw new NDefValueException("SSID must contain between 1 and 32 UTF-8 bytes");
         }

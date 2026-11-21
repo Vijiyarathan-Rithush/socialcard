@@ -171,6 +171,18 @@ public record NDefMessage(byte[] data)
     }
 
     @Override
+    public boolean equals(final Object other)
+    {
+        return other instanceof NDefMessage message && Arrays.equals(data, message.data);
+    }
+
+    @Override
+    public int hashCode()
+    {
+        return Arrays.hashCode(data);
+    }
+
+    @Override
     public byte[] data()
     {
         return data.clone();

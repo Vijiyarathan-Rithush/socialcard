@@ -41,6 +41,16 @@ final class NDefCreatorTest
         assertThrows(NDefValueException.class, () -> new NDefWifiCreator().build());
     }
 
+    @Test
+    void rejectsMalformedUnicodeInTextContactAndWifi()
+    {
+        final String malformed = String.valueOf((char) 0xD800);
+
+        assertThrows(NDefValueException.class, () -> new NDefTextCreator().text(malformed).build());
+        assertThrows(NDefValueException.class, () -> new NDefContactCreator().firstName(malformed).build());
+        assertThrows(NDefValueException.class, () -> new NDefWifiCreator().ssid(malformed).password("password").build());
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"https://rithush.dev", "http://example.org", "tel:+41791234567", "mailto:hello@rithush.dev", "urn:example:test"})
     void acceptsAbsoluteUris(final String uri)

@@ -6,7 +6,7 @@
 
     <groupId>io.github.vijiyarathan-rithush</groupId>
     <artifactId>socialcard</artifactId>
-    <version>0.1.1-SNAPSHOT</version>
+    <version>1.0.3</version>
 
     <name>SocialCard</name>
     <description>A Java 25 NFC library for creating, reading and writing NDEF messages on NTAG215 tags.</description>
@@ -134,7 +134,7 @@
                         <artifactId>maven-gpg-plugin</artifactId>
                         <version>3.2.8</version>
                         <configuration>
-                            <signer>bc</signer>
+                            <signer>gpg</signer>
                             <bestPractices>true</bestPractices>
                         </configuration>
                         <executions>

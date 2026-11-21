@@ -18,6 +18,7 @@ import java.nio.charset.CodingErrorAction;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 
@@ -117,24 +118,34 @@ public final class NDefDecoder
     private NDefContact decodeContact(final String payload)
     {
         final String unfolded = payload.replaceAll("\\r?\\n[ \\t]", "");
-        final Map<String, String> fields = new HashMap<>();
-        for (final String line : unfolded.split("\\r?\\n"))
+        final String[] lines = unfolded.split("\\r?\\n");
+
+        if (lines.length < 4 || !lines[0].equalsIgnoreCase("BEGIN:VCARD")
+                || !lines[1].equalsIgnoreCase("VERSION:4.0")
+                || !lines[lines.length - 1].equalsIgnoreCase("END:VCARD"))
         {
+            throw new NDefMessageException("Expected BEGIN, VERSION and END in vCard 4.0 order");
+        }
+
+        final Map<String, String> fields = new HashMap<>();
+
+        for (int index = 2; index < lines.length - 1; index++)
+        {
+            final String line = lines[index];
             final int colon = line.indexOf(':');
             if (colon < 1)
             {
                 throw new NDefMessageException("Invalid vCard property");
             }
-            final String key = line.substring(0, colon);
+            final String key = line.substring(0, colon).toUpperCase(Locale.ROOT);
             final String value = line.substring(colon + 1);
-            if (!List.of("BEGIN", "VERSION", "FN", "N", "EMAIL", "TEL;VALUE=text", "URL", "END").contains(key)
+            if (!List.of("FN", "N", "EMAIL", "TEL;VALUE=TEXT", "URL").contains(key)
                     || fields.putIfAbsent(key, value) != null)
             {
                 throw new NDefMessageException("Unsupported or duplicate vCard property: " + key);
             }
         }
-        if (!"VCARD".equals(fields.get("BEGIN")) || !"VCARD".equals(fields.get("END"))
-                || !"4.0".equals(fields.get("VERSION")) || !fields.containsKey("FN"))
+        if (!fields.containsKey("FN"))
         {
             throw new NDefMessageException("Expected a vCard 4.0 with a formatted name");
         }
@@ -144,7 +155,7 @@ public final class NDefDecoder
             throw new NDefMessageException("Expected a vCard structured first and last name only");
         }
         return new NDefContact(names.get(1), names.get(0), unescape(fields.getOrDefault("EMAIL", "")),
-                unescape(fields.getOrDefault("TEL;VALUE=text", "")), fields.getOrDefault("URL", ""));
+                unescape(fields.getOrDefault("TEL;VALUE=TEXT", "")), fields.getOrDefault("URL", ""));
     }
 
     private List<String> splitEscaped(final String value)

@@ -14,5 +14,4 @@ jobs:
           distribution: temurin
           java-version: '25'
           cache: maven
-      - run: mvn --batch-mode --no-transfer-progress clean verify
-      - run: mvn --batch-mode --no-transfer-progress javadoc:javadoc
+      - run: mvn --batch-mode --no-transfer-progress -Prelease -Dgpg.skip=true clean verify

@@ -40,6 +40,17 @@ public final class NDefMessageTest
     }
 
     @Test
+    void comparesMessagesByTheirBytes()
+    {
+        final NDefMessage first = new NDefMessage(singleMessage());
+        final NDefMessage same = new NDefMessage(singleMessage());
+
+        assertEquals(first, same);
+        assertEquals(first.hashCode(), same.hashCode());
+        assertNotEquals(first, new NDefMessage(multipleMessages()));
+    }
+
+    @Test
     void acceptsMultipleRecords()
     {
         byte[] expected = multipleMessages();

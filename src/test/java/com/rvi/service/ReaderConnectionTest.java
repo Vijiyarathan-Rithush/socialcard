@@ -136,6 +136,24 @@ final class ReaderConnectionTest
     }
 
     @Test
+    void allowsOnlyOneServiceToOwnTheSameReaderAtATime()
+    {
+        final FakeTerminal terminal = new FakeTerminal("Shared");
+        try (final IReaderService first = service(terminal);
+             final IReaderService second = ReaderService.createForTerminal(terminal))
+        {
+            first.connect();
+            assertThrows(ReaderServiceException.class, second::connect);
+            assertEquals(1, terminal.connects);
+            assertEquals(0, terminal.card.disconnects);
+
+            first.disconnect();
+            second.connect();
+            assertEquals(2, terminal.connects);
+        }
+    }
+
+    @Test
     void rejectsDoubleConnectAndAllowsReconnectAfterDisconnect()
     {
         final FakeTerminal terminal = new FakeTerminal("Reader");
@@ -417,6 +435,8 @@ final class ReaderConnectionTest
             memory[12] = (byte) 0xE1;
             memory[13] = 0x10;
             memory[14] = 0x3E;
+            memory[16] = 3;
+            memory[18] = (byte) 0xFE;
         }
 
         @Override

@@ -25,11 +25,10 @@ public final class Main
         }
     }
 
-    private static NDefMessage createMessage()
+    static NDefMessage createMessage()
     {
         final NDefUri website = new NDefUriCreator().uri("https://rithush.dev").build();
         final NDefText text = new NDefTextCreator().text("Welcome to my SocialCard").language("en").build();
-
         return new NDefMessageCreator().add(website).add(text).build();
     }
 }

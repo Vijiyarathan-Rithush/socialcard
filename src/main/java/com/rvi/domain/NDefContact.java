@@ -2,12 +2,14 @@ package com.rvi.domain;
 
 import com.rvi.domain.exception.NDefValueException;
 
+import java.nio.charset.StandardCharsets;
+
 public record NDefContact(String firstName, String lastName, String email, String phone, String website) implements NDefContent
 {
     public NDefContact
     {
-        firstName = optional(firstName);
-        lastName = optional(lastName);
+        firstName = optional(firstName).replace("\r\n", "\n").replace('\r', '\n');
+        lastName = optional(lastName).replace("\r\n", "\n").replace('\r', '\n');
         email = optional(email);
         phone = optional(phone);
         website = optional(website);
@@ -43,6 +45,11 @@ public record NDefContact(String firstName, String lastName, String email, Strin
         if (value == null)
         {
             return "";
+        }
+
+        if (!StandardCharsets.UTF_8.newEncoder().canEncode(value))
+        {
+            throw new NDefValueException("Contact fields must contain valid Unicode");
         }
 
         return value.strip();

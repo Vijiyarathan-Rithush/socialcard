@@ -12,15 +12,22 @@ import javax.smartcardio.CardTerminal;
 import javax.smartcardio.CardTerminals;
 import javax.smartcardio.TerminalFactory;
 import java.util.List;
+import java.util.Objects;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Supplier;
 
 public final class ReaderService implements IReaderService
 {
+    private static final Set<String> CONNECTED_READERS = ConcurrentHashMap.newKeySet();
+
     private final Supplier<CardTerminals> terminalProvider;
+    private final CardTerminal selectedTerminal;
     private final String readerName;
     private final NDefEncoder encoder = new NDefEncoder();
     private IReaderRepository repository;
     private Card card;
+    private String connectedReaderName;
 
     public ReaderService()
     {
@@ -36,6 +43,7 @@ public final class ReaderService implements IReaderService
 
         this.repository = repository;
         this.terminalProvider = null;
+        this.selectedTerminal = null;
         this.readerName = null;
     }
 
@@ -47,7 +55,15 @@ public final class ReaderService implements IReaderService
         }
 
         this.terminalProvider = terminalProvider;
+        this.selectedTerminal = null;
         this.readerName = readerName;
+    }
+
+    private ReaderService(final CardTerminal terminal)
+    {
+        this.selectedTerminal = Objects.requireNonNull(terminal, "Reader is missing");
+        this.terminalProvider = null;
+        this.readerName = null;
     }
 
     /**
@@ -89,10 +105,16 @@ public final class ReaderService implements IReaderService
         return new ReaderService(() -> TerminalFactory.getDefault().terminals(), readerName);
     }
 
+    /** Creates a disconnected service for the supplied monitor terminal. */
+    public static IReaderService createForTerminal(final CardTerminal terminal)
+    {
+        return new ReaderService(terminal);
+    }
+
     @Override
     public synchronized void connect()
     {
-        if (terminalProvider == null)
+        if (terminalProvider == null && selectedTerminal == null)
         {
             throw new ReaderServiceException("The supplied repository uses an externally managed connection");
         }
@@ -104,38 +126,59 @@ public final class ReaderService implements IReaderService
 
         try
         {
-            final CardTerminal terminal = findTerminal();
+            final CardTerminal terminal = selectedTerminal == null ? findTerminal() : selectedTerminal;
+            final String terminalName = terminal.getName();
 
-            if (!terminal.isCardPresent())
+            if (!CONNECTED_READERS.add(terminalName))
             {
-                throw new ReaderServiceException("Place a card on reader " + terminal.getName() + " before calling connect()");
+                throw new ReaderServiceException("NFC reader is already in use: " + terminalName);
             }
-
-            final Card connected = terminal.connect("*");
 
             try
             {
-                final IReaderRepository connectedRepository = new ReaderRepository(connected.getBasicChannel());
-                repository = connectedRepository;
-                card = connected;
+                connect(terminal);
+                connectedReaderName = terminalName;
             }
-            catch (RuntimeException exception)
+            finally
             {
-                try
+                if (card == null)
                 {
-                    connected.disconnect(false);
+                    CONNECTED_READERS.remove(terminalName);
                 }
-                catch (CardException | RuntimeException cleanupFailure)
-                {
-                    exception.addSuppressed(cleanupFailure);
-                }
-
-                throw new ReaderServiceException("Could not initialize the card connection", exception);
             }
         }
         catch (CardException | IllegalStateException exception)
         {
             throw new ReaderServiceException("Could not connect to the NFC card", exception);
+        }
+    }
+
+    private void connect(final CardTerminal terminal) throws CardException
+    {
+        if (!terminal.isCardPresent())
+        {
+            throw new ReaderServiceException("Place a card on reader " + terminal.getName() + " before calling connect()");
+        }
+
+        final Card connected = terminal.connect("*");
+
+        try
+        {
+            repository = new ReaderRepository(connected.getBasicChannel());
+            card = connected;
+        }
+        catch (RuntimeException exception)
+        {
+            try
+            {
+                connected.disconnect(false);
+            }
+            catch (CardException | RuntimeException cleanupFailure)
+            {
+                exception.addSuppressed(cleanupFailure);
+            }
+
+            throw new ReaderServiceException("Could not initialize the card connection", exception);
         }
     }
 
@@ -159,6 +202,8 @@ public final class ReaderService implements IReaderService
         {
             card = null;
             repository = null;
+            CONNECTED_READERS.remove(connectedReaderName);
+            connectedReaderName = null;
         }
     }
 

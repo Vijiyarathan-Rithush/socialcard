@@ -31,6 +31,35 @@ class NDefDecoderTest
     }
 
     @Test
+    void decodesVcardPropertyNamesRegardlessOfCase()
+    {
+        final String contact = "begin:VCARD\r\nversion:4.0\r\nfn:First Last\r\nn:Last;First;;;\r\n"
+                + "tel;value=Text:+41 79 123 45 67\r\nend:VCARD\r\n";
+
+        assertEquals(List.of(new NDefContact("First", "Last", null, "+41 79 123 45 67", null)),
+                decoder.decode(mime("text/vcard", contact.getBytes(StandardCharsets.UTF_8))));
+    }
+
+    @Test
+    void rejectsMisplacedVcardEnvelope()
+    {
+        final String contact = "BEGIN:VCARD\r\nFN:First Last\r\nVERSION:4.0\r\n"
+                + "N:Last;First;;;\r\nEND:VCARD\r\n";
+
+        assertThrows(NDefMessageException.class,
+                () -> decoder.decode(mime("text/vcard", contact.getBytes(StandardCharsets.UTF_8))));
+    }
+
+    @Test
+    void roundTripsContactNamesWithNormalizedLineBreaks()
+    {
+        final NDefContact contact = new NDefContact("A\r\nB\rC", "Last", null, null, null);
+
+        assertEquals("A\nB\nC", contact.firstName());
+        assertEquals(List.of(contact), decoder.decode(encoder.encode(List.of(contact))));
+    }
+
+    @Test
     void extractsUrisFromMixedContent()
     {
         final var message = encoder.encode(List.of(new NDefText("Hello", "en"), new NDefUri("tel:+41")));

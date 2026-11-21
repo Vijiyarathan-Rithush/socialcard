@@ -7,10 +7,7 @@ import com.rvi.service.ReaderService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import javax.smartcardio.Card;
-import javax.smartcardio.CardException;
 import javax.smartcardio.CardTerminal;
-import java.io.Reader;
 import java.util.Objects;
 
 
@@ -27,26 +24,15 @@ public final class ReaderListener implements IReaderListener
     @Override
     public void onCardInserted(final CardTerminal terminal)
     {
-        try
+        try (final IReaderService service = ReaderService.createForTerminal(terminal))
         {
-            final Card card = terminal.connect("*");
-
-            try
-            {
-                final IReaderRepository repository = new ReaderRepository(card.getBasicChannel());
-                final IReaderService service = new ReaderService(repository);
-
-                service.write(message);
-                LOGGER.info("Card written and verified");
-            }
-            finally
-            {
-                card.disconnect(false);
-            }
+            service.connect();
+            service.write(message);
+            LOGGER.info("Card written and verified");
         }
-        catch (CardException | RuntimeException ex)
+        catch (RuntimeException exception)
         {
-            onError(ex);
+            onError(exception);
         }
     }
 
