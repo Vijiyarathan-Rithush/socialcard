@@ -7,6 +7,7 @@ A Java 25 library for creating, reading and writing NDEF messages on NTAG215 tag
 ![Java](https://img.shields.io/badge/Java-25-111111?style=for-the-badge)
 [![Maven Central](https://img.shields.io/maven-central/v/io.github.vijiyarathan-rithush/socialcard?style=for-the-badge&color=111111&label=Maven%20Central)](https://central.sonatype.com/artifact/io.github.vijiyarathan-rithush/socialcard)
 [![License](https://img.shields.io/badge/License-MIT-111111?style=for-the-badge)](LICENSE)
+[![Documentation](https://img.shields.io/badge/Documentation-Read%20the%20docs-111111?style=for-the-badge)](https://docs.rithush.dev/socialcard/)
 
 </div>
 
@@ -53,6 +54,8 @@ Add SocialCard `1.0.3` to your application's `pom.xml`.
 ```
 
 SocialCard uses the SLF4J API. Applications choose their own logging implementation.
+
+Follow [Getting started](https://docs.rithush.dev/socialcard/getting-started/) for a complete Java example, or browse the [API reference](https://docs.rithush.dev/socialcard/reference/) for examples by type.
 
 ## Quick start
 
