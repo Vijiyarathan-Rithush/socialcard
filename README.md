@@ -2,7 +2,7 @@
 
 # SocialCard
 
-A Java 25 library for creating, reading and writing NDEF messages on NTAG215 tags through a compatible PC/SC reader.
+A Java 25 library for creating, reading and writing NDEF messages through a PC/SC reader. Release 1.0.3 supports NTAG215. This feature branch adds preformatted MIFARE Classic 1K cards.
 
 ![Java](https://img.shields.io/badge/Java-25-111111?style=for-the-badge)
 [![Maven Central](https://img.shields.io/maven-central/v/io.github.vijiyarathan-rithush/socialcard?style=for-the-badge&color=111111&label=Maven%20Central)](https://central.sonatype.com/artifact/io.github.vijiyarathan-rithush/socialcard)
@@ -36,10 +36,23 @@ in a console application, desktop application or another Java project.
 
 - Java 25 or later.
 - A compatible PC/SC NFC reader with its drivers and PC/SC service available.
-- A writable NTAG215 using the supported memory layout.
+- A supported NTAG215 or, on this branch, a MAD1-formatted Classic 1K. Writing requires a writable NDEF allocation.
 
 Creating and encoding messages does not require hardware. Card access does.
-The project has been tested with an ACS ACR122U reader and NTAG215 tags.
+Earlier releases were exercised with an ACS ACR122U and NTAG215. The new automatic identification and Classic transport have been tested with simulated readers. Physical acceptance is pending.
+
+## MIFARE Classic on this branch
+
+Use the same `ReaderService.create()`, `connect()`, `writeURI()` and `readURIs()` calls shown below. Build this checkout with JDK 25 to try the feature. The Maven dependency in the installation section identifies the published NTAG215 release.
+
+- Classic identification requires the complete ACR122U-style PC/SC Classic 1K storage-card ATR. The directory, sector access conditions, mapping version and NDEF allocation are checked on every operation. An ATR identifies a driver-reported profile and cannot establish chip authenticity.
+- For NTAG215 automatic selection, this branch recognises the Ultralight-family ATR on ACR122-named readers and requests the NTAG215 product version. Drivers exposing another ATR, reader name or command set can now fail at connection time. Applications managing a known NTAG215 themselves can still use the original `ReaderRepository(CardChannel)`.
+- Each contiguous MAD1 NFC sector contributes 48 bytes. All 15 sectors provide 720 bytes for TLVs. With the mandatory NDEF TLV at offset zero, an extended header leaves space for 715 message bytes plus a terminator, or 716 bytes at exact fit. Other applications and TLVs can reduce that space.
+- Standard read-only sectors can be read. Writing requires a consistent writable allocation and a supported existing NDEF TLV. A following application TLV blocks replacement. Shrinking a message can leave earlier payload bytes beyond its new terminator.
+- A successful write includes read-back verification. If communication fails, the owned connection requests a reset and releases its reader lock. Present the intended card again, reconnect and inspect its contents before deciding whether to write. An interrupted update may already have reached the card.
+- Formatting, administrative keys, permanently locking sectors and Classic 4K are outside this implementation. The Studio release has a separate NTAG215 write path. For digital business cards intended for diverse phones, the NFC Forum Type 2 layout on NTAG215 has broader interoperability. Test the intended phone, app and record type.
+
+Read the [specification coverage](docs/classic-transport.md), [Classic hardware acceptance plan and mobile platform references](docs/classic-hardware-acceptance.md) and [published SocialCard guides](https://docs.rithush.dev/socialcard/).
 
 ## Installation
 
@@ -262,12 +275,12 @@ encoding, capacity checks, card communication and write verification.
 - `CardCapacityException` reports messages that exceed the available card memory.
 - `NDefValueException`, `NDefEncodingException`, `NDefMessageException` and
   `TlvException` report invalid values or unsupported message structures.
-- Card access uses the NTAG215 memory layout. Capacity comes from the capability
+- On NTAG215, capacity comes from the capability
   container, which advertises 496 bytes on a factory-configured NTAG215.
-- The supported layout starts with an NDEF TLV and ends with a terminator.
+- The supported NTAG215 layout starts with an NDEF TLV and ends with a terminator.
   Preceding control TLVs, chunked content and record IDs are not supported.
 - Raw reads validate NDEF structure. Typed reads additionally validate the supported payload formats.
-- Writing requires a supported NDEF TLV layout, including the factory-formatted
+- NTAG215 writing requires a supported NDEF TLV layout, including the factory-formatted
   empty NTAG215. Replacing a longer message also clears the previously occupied
   pages through its terminator. Removing the card during a write can leave an empty
   message. A later SocialCard write uses the saved page count to finish clearing
@@ -281,9 +294,9 @@ encoding, capacity checks, card communication and write verification.
 | No reader found / empty reader list | Connect the USB reader, install its PC/SC driver and check the OS smart-card service (Windows Smart Card service; Linux pcscd). |
 | No card present | Place a supported tag on the reader before `connect()`. The method does not wait. |
 | Service is not connected | Call `connect()` inside the try-with-resources block before reading or writing. |
-| Capacity exceeded | Reduce content. NTAG215 advertises 496 bytes shared by NDEF, TLV overhead and terminator. |
+| Capacity exceeded | Reduce content. NTAG215 normally advertises 496 bytes. On Classic, inspect the MAD allocation and the NDEF TLV offset. |
 | Invalid URI | Include a scheme such as `https://`; encode spaces as `%20`. |
-| Unsupported record or layout | Use the supported NTAG215 layout and record types listed above; PC/SC alone does not imply support for every NFC tag. |
+| Unsupported card or layout | Check the driver-reported ATR and reader profile. On Classic, check the existing MAD1, access bits and NDEF TLV. A factory-new Classic card needs separate issuer provisioning. |
 
 Hardware access is exercised with test doubles in automated tests. The reported
 ACR122U/NTAG215 setup is the project's reference hardware, not a compatibility

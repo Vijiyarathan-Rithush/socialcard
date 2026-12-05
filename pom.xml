@@ -9,7 +9,7 @@
     <version>1.0.3</version>
 
     <name>SocialCard</name>
-    <description>A Java 25 NFC library for creating, reading and writing NDEF messages on NTAG215 tags.</description>
+    <description>A Java 25 NFC library for NDEF messages on NTAG215 and preformatted MIFARE Classic 1K tags.</description>
     <url>https://github.com/Vijiyarathan-Rithush/socialcard</url>
 
     <licenses>
