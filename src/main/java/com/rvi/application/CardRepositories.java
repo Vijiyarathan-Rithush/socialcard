@@ -1,0 +1,66 @@
+package com.rvi.application;
+
+import com.rvi.application.exception.ReaderServiceException;
+
+import javax.smartcardio.ATR;
+import javax.smartcardio.Card;
+import javax.smartcardio.CardChannel;
+import javax.smartcardio.CardException;
+import javax.smartcardio.CommandAPDU;
+import javax.smartcardio.ResponseAPDU;
+import java.util.Arrays;
+import java.util.HexFormat;
+import java.util.Locale;
+
+/** Selects an NDEF storage mapping for an already connected PC/SC storage card. */
+public final class CardRepositories
+{
+    // ACR122U API 2.04, Table 2. These complete frames include the PC/SC RID,
+    // ISO 14443-A Part 3 standard byte, card name, reserved bytes and XOR check byte.
+    private static final HexFormat HEX = HexFormat.of();
+    private static final byte[] CLASSIC_1K = HEX.parseHex("3b8f8001804f0ca000000306030001000000006a");
+    private static final byte[] ULTRALIGHT = HEX.parseHex("3b8f8001804f0ca0000003060300030000000068");
+
+    // ACR122U Direct Transmit, PN532 InCommunicateThru, NTAG GET_VERSION.
+    private static final CommandAPDU GET_VERSION = new CommandAPDU(HEX.parseHex("ff00000003d44260"));
+    private static final byte[] NTAG215_VERSION = HEX.parseHex("d543000004040201001103");
+
+    private CardRepositories()
+    {
+    }
+
+    /**
+     * Identifies the layout without changing card memory. Supports the ACR122U storage-card ATR
+     * for Classic 1K, and its Ultralight-family ATR with an NTAG215 product response on an ACR122U.
+     * The caller owns the connection and must keep it open until all operations finish.
+     * @param card active PC/SC connection
+     * @param readerName exact name of the connected terminal
+     * @return repository scoped to this connection
+     * @throws ReaderServiceException for missing identification data or unsupported layouts
+     * @throws CardException if the version probe fails to communicate
+     */
+    public static IReaderRepository forCard(final Card card, final String readerName) throws CardException
+    {
+        if (card == null || readerName == null || readerName.isBlank())
+        {
+            throw new ReaderServiceException("An active card and reader name are required");
+        }
+        final CardChannel channel = card.getBasicChannel();
+        final ATR atr = card.getATR();
+        final byte[] bytes = atr == null ? new byte[0] : atr.getBytes();
+        if (Arrays.equals(CLASSIC_1K, bytes))
+        {
+            return new MifareClassicRepository(card, channel);
+        }
+        if (Arrays.equals(ULTRALIGHT, bytes) && readerName.toUpperCase(Locale.ROOT).contains("ACR122"))
+        {
+            final ResponseAPDU response = channel.transmit(GET_VERSION);
+            if (response.getSW() == 0x9000 && Arrays.equals(NTAG215_VERSION, response.getData()))
+            {
+                return new ReaderRepository(channel);
+            }
+            throw new ReaderServiceException("The reader could not confirm the NTAG215 product version");
+        }
+        throw new ReaderServiceException("Unsupported storage-card ATR or reader identification profile");
+    }
+}

@@ -19,20 +19,72 @@ import javax.smartcardio.ResponseAPDU;
 import javax.smartcardio.ATR;
 import java.nio.ByteBuffer;
 import java.util.Arrays;
+import java.util.HexFormat;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
 
 final class ReaderConnectionTest
 {
+    private static final HexFormat HEX = HexFormat.of();
+    private static final byte[] ULTRALIGHT_ATR = HEX.parseHex("3b8f8001804f0ca0000003060300030000000068");
+
+    @Test
+    void rejectsUnknownOrMalformedIdentificationBeforeCardAccess()
+    {
+        final FakeTerminal terminal = new FakeTerminal("ACS ACR122U");
+        try (final IReaderService service = service(terminal))
+        {
+            for (int index = 0; index < ULTRALIGHT_ATR.length; index++)
+            {
+                terminal.card.atr = ULTRALIGHT_ATR.clone();
+                terminal.card.atr[index] ^= 1;
+                assertThrows(ReaderServiceException.class, service::connect);
+            }
+            terminal.card.atr = new byte[] {0x3B, 0};
+            assertThrows(ReaderServiceException.class, service::connect);
+            assertEquals(0, terminal.card.channel.commands);
+            terminal.card.atr = ULTRALIGHT_ATR;
+            service.connect();
+            assertEquals(1, terminal.card.channel.commands);
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"6300", "d543019000", "d543000004040201000f039000",
+                            "d5430000040402010013039000", "d543000004040201001103006100"})
+    void rejectsUnconfirmedNtag215WithoutTryingTheClassicLayout(final String reply)
+    {
+        final FakeTerminal terminal = new FakeTerminal("ACS ACR122U");
+        terminal.card.channel.version = HEX.parseHex(reply);
+        try (final IReaderService service = service(terminal))
+        {
+            assertThrows(ReaderServiceException.class, service::connect);
+            assertThrows(ReaderServiceException.class, () -> service.write(message()));
+            assertEquals(1, terminal.card.channel.commands);
+            assertEquals(1, terminal.card.disconnects);
+        }
+    }
+
+    @Test
+    void avoidsReaderSpecificVersionCommandsOnUnknownReaders()
+    {
+        final FakeTerminal terminal = new FakeTerminal("Other PC/SC reader");
+        try (final IReaderService service = service(terminal))
+        {
+            assertThrows(ReaderServiceException.class, service::connect);
+            assertEquals(0, terminal.card.channel.commands);
+        }
+    }
+
     @Test
     void listsExactReaderNamesWithoutConnectingAndReportsDiscoveryFailures()
     {
-        final FakeTerminal first = new FakeTerminal("First");
-        final FakeTerminal second = new FakeTerminal("Second");
+        final FakeTerminal first = new FakeTerminal("ACS ACR122U First");
+        final FakeTerminal second = new FakeTerminal("ACS ACR122U Second");
         final FakeTerminals terminals = new FakeTerminals(List.of(first, second));
         final List<String> names = ReaderService.listReaders(() -> terminals);
-        assertEquals(List.of("First", "Second"), names);
+        assertEquals(List.of("ACS ACR122U First", "ACS ACR122U Second"), names);
         assertThrows(UnsupportedOperationException.class, () -> names.clear());
         assertEquals(0, first.connects);
         assertEquals(0, second.connects);
@@ -83,7 +135,7 @@ final class ReaderConnectionTest
         final ReaderService missingReader = new ReaderService(() -> new FakeTerminals(List.of()), null);
         assertThrows(ReaderServiceException.class, missingReader::connect);
 
-        final FakeTerminal terminal = new FakeTerminal("Reader");
+        final FakeTerminal terminal = new FakeTerminal("ACS ACR122U Reader");
         terminal.present = false;
         final ReaderService missingCard = service(terminal);
         assertThrows(ReaderServiceException.class, missingCard::connect);
@@ -93,8 +145,8 @@ final class ReaderConnectionTest
     @Test
     void selectsTheFirstReaderByDefaultAndTheNamedReaderExplicitly()
     {
-        final FakeTerminal first = new FakeTerminal("First");
-        final FakeTerminal second = new FakeTerminal("Second");
+        final FakeTerminal first = new FakeTerminal("ACS ACR122U First");
+        final FakeTerminal second = new FakeTerminal("ACS ACR122U Second");
         final FakeTerminals terminals = new FakeTerminals(List.of(first, second));
 
         try (final IReaderService service = new ReaderService(() -> terminals, null))
@@ -104,7 +156,7 @@ final class ReaderConnectionTest
             assertEquals(0, second.connects);
         }
 
-        try (final IReaderService service = new ReaderService(() -> terminals, "Second"))
+        try (final IReaderService service = new ReaderService(() -> terminals, "ACS ACR122U Second"))
         {
             service.connect();
             assertEquals(1, second.connects);
@@ -119,7 +171,7 @@ final class ReaderConnectionTest
     @Test
     void connectsWritesReadsAndClosesThroughThePublicInterface()
     {
-        final FakeTerminal terminal = new FakeTerminal("Reader");
+        final FakeTerminal terminal = new FakeTerminal("ACS ACR122U Reader");
         final NDefMessage message = message();
 
         try (final IReaderService service = service(terminal))
@@ -138,7 +190,7 @@ final class ReaderConnectionTest
     @Test
     void allowsOnlyOneServiceToOwnTheSameReaderAtATime()
     {
-        final FakeTerminal terminal = new FakeTerminal("Shared");
+        final FakeTerminal terminal = new FakeTerminal("ACS ACR122U Shared");
         try (final IReaderService first = service(terminal);
              final IReaderService second = ReaderService.createForTerminal(terminal))
         {
@@ -156,7 +208,7 @@ final class ReaderConnectionTest
     @Test
     void rejectsDoubleConnectAndAllowsReconnectAfterDisconnect()
     {
-        final FakeTerminal terminal = new FakeTerminal("Reader");
+        final FakeTerminal terminal = new FakeTerminal("ACS ACR122U Reader");
         final IReaderService service = service(terminal);
 
         service.connect();
@@ -176,7 +228,7 @@ final class ReaderConnectionTest
     @Test
     void closesWhenTheBodyThrows()
     {
-        final FakeTerminal terminal = new FakeTerminal("Reader");
+        final FakeTerminal terminal = new FakeTerminal("ACS ACR122U Reader");
         final IllegalStateException failure = new IllegalStateException("Example failure");
 
         final IllegalStateException actual = assertThrows(IllegalStateException.class, () ->
@@ -195,7 +247,7 @@ final class ReaderConnectionTest
     @Test
     void preservesConnectFailureAndAllowsRetry()
     {
-        final FakeTerminal terminal = new FakeTerminal("Reader");
+        final FakeTerminal terminal = new FakeTerminal("ACS ACR122U Reader");
         final CardException failure = new CardException("Card removed");
         terminal.failure = failure;
         final IReaderService service = service(terminal);
@@ -220,7 +272,7 @@ final class ReaderConnectionTest
         final IReaderService unavailable = new ReaderService(() -> terminals, null);
         assertSame(terminals.failure, assertThrows(ReaderServiceException.class, unavailable::connect).getCause());
 
-        final FakeTerminal terminal = new FakeTerminal("Reader");
+        final FakeTerminal terminal = new FakeTerminal("ACS ACR122U Reader");
         terminal.presenceFailure = new CardException("Reader removed");
         final IReaderService disconnected = service(terminal);
         assertSame(terminal.presenceFailure, assertThrows(ReaderServiceException.class, disconnected::connect).getCause());
@@ -230,7 +282,7 @@ final class ReaderConnectionTest
     @Test
     void cleansUpAPartiallyInitializedConnection()
     {
-        final FakeTerminal terminal = new FakeTerminal("Reader");
+        final FakeTerminal terminal = new FakeTerminal("ACS ACR122U Reader");
         terminal.card.channelFailure = new IllegalStateException("Channel unavailable");
         terminal.card.disconnectFailure = new CardException("Cleanup failed");
         final IReaderService service = service(terminal);
@@ -246,7 +298,7 @@ final class ReaderConnectionTest
     @Test
     void clearsTheServiceStateAfterADisconnectFailure()
     {
-        final FakeTerminal terminal = new FakeTerminal("Reader");
+        final FakeTerminal terminal = new FakeTerminal("ACS ACR122U Reader");
         final IReaderService service = service(terminal);
         service.connect();
         terminal.card.disconnectFailure = new CardException("Disconnect failed");
@@ -360,6 +412,7 @@ final class ReaderConnectionTest
 
     private static final class FakeCard extends Card
     {
+        private byte[] atr = ULTRALIGHT_ATR;
         private final FakeChannel channel = new FakeChannel(this);
         private int disconnects;
         private boolean reset;
@@ -369,7 +422,7 @@ final class ReaderConnectionTest
         @Override
         public ATR getATR()
         {
-            return new ATR(new byte[] {0x3B, 0});
+            return new ATR(atr);
         }
 
         @Override
@@ -426,6 +479,8 @@ final class ReaderConnectionTest
 
     private static final class FakeChannel extends CardChannel
     {
+        private int commands;
+        private byte[] version = HEX.parseHex("d5430000040402010011039000");
         private final Card card;
         private final byte[] memory = new byte[520];
 
@@ -454,6 +509,11 @@ final class ReaderConnectionTest
         @Override
         public ResponseAPDU transmit(final CommandAPDU command)
         {
+            commands++;
+            if (Arrays.equals(HEX.parseHex("ff00000003d44260"), command.getBytes()))
+            {
+                return new ResponseAPDU(version);
+            }
             final int offset = command.getP2() * 4;
             final byte[] data;
 
