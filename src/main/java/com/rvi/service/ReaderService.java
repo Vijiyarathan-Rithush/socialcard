@@ -2,7 +2,7 @@ package com.rvi.service;
 
 import com.rvi.application.IReaderRepository;
 import com.rvi.application.NDefEncoder;
-import com.rvi.application.ReaderRepository;
+import com.rvi.application.CardRepositories;
 import com.rvi.application.exception.ReaderServiceException;
 import com.rvi.domain.NDefMessage;
 
@@ -164,26 +164,31 @@ public final class ReaderService implements IReaderService
 
         try
         {
-            repository = new ReaderRepository(connected.getBasicChannel());
+            repository = CardRepositories.forCard(connected, terminal.getName());
             card = connected;
         }
-        catch (RuntimeException exception)
+        catch (CardException | RuntimeException exception)
         {
             try
             {
-                connected.disconnect(false);
+                connected.disconnect(exception instanceof CardException);
             }
             catch (CardException | RuntimeException cleanupFailure)
             {
                 exception.addSuppressed(cleanupFailure);
             }
 
-            throw new ReaderServiceException("Could not initialize the card connection", exception);
+            throw new ReaderServiceException("Could not initialize the card connection: " + exception.getMessage(), exception);
         }
     }
 
     @Override
     public synchronized void disconnect()
+    {
+        disconnect(false);
+    }
+
+    private void disconnect(final boolean reset)
     {
         if (card == null)
         {
@@ -192,7 +197,7 @@ public final class ReaderService implements IReaderService
 
         try
         {
-            card.disconnect(false);
+            card.disconnect(reset);
         }
         catch (CardException | IllegalStateException exception)
         {
@@ -230,7 +235,7 @@ public final class ReaderService implements IReaderService
         }
         catch (CardException exception)
         {
-            throw new ReaderServiceException("Could not read the NFC card", exception);
+            throw connectionFailure("Could not read the NFC card", exception);
         }
     }
 
@@ -245,7 +250,7 @@ public final class ReaderService implements IReaderService
         }
         catch (CardException exception)
         {
-            throw new ReaderServiceException("Could not write the NFC card", exception);
+            throw connectionFailure("Write was not verified; inspect the card before writing again", exception);
         }
     }
 
@@ -253,6 +258,19 @@ public final class ReaderService implements IReaderService
     public void close()
     {
         disconnect();
+    }
+
+    private ReaderServiceException connectionFailure(final String message, final CardException cause)
+    {
+        try
+        {
+            disconnect(true);
+        }
+        catch (RuntimeException cleanupFailure)
+        {
+            cause.addSuppressed(cleanupFailure);
+        }
+        return new ReaderServiceException(message, cause);
     }
 
     private CardTerminal findTerminal() throws CardException

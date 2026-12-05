@@ -9,7 +9,7 @@ import java.util.List;
 /** Card operations on one connection. Use try-with-resources to release it. */
 public interface IReaderService extends AutoCloseable
 {
-    /** Connects immediately. Place a card on the reader first; does not wait for insertion. */
+    /** Opens an owned connection and identifies its supported storage profile. Place the card on the reader first. */
     void connect();
 
     /** Releases the owned card connection. Safe to call repeatedly. */
@@ -24,7 +24,11 @@ public interface IReaderService extends AutoCloseable
     /** Reads validated NDEF bytes. Requires connect(); use readContents() for typed values. */
     NDefMessage read();
 
-    /** Replaces card content and verifies it by reading back. Requires connect(). */
+    /**
+     * Replaces the mapped NDEF message and verifies it by reading back. Requires an active connection.
+     * On a Classic communication failure the service closes its owned connection and requests a reset.
+     * An interrupted write can leave changed bytes. Inspect the intended card after reconnecting.
+     */
     void write(NDefMessage message);
 
     /** Reads supported typed URI, text, contact and Wi-Fi records in order. */
