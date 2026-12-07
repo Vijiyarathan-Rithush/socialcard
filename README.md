@@ -2,7 +2,7 @@
 
 # SocialCard
 
-A Java 25 library for creating, reading and writing NDEF messages through a PC/SC reader. Release 2.0.0 supports NTAG215. Version 2.0.0 adds preformatted MIFARE Classic 1K cards.
+A Java 25 library for creating, reading and writing NDEF messages through a PC/SC reader. Release 2.0.1 supports NTAG215 and automatic initialization of factory-blank MIFARE Classic 1K cards.
 
 ![Java](https://img.shields.io/badge/Java-25-111111?style=for-the-badge)
 [![Maven Central](https://img.shields.io/maven-central/v/io.github.vijiyarathan-rithush/socialcard?style=for-the-badge&color=111111&label=Maven%20Central)](https://central.sonatype.com/artifact/io.github.vijiyarathan-rithush/socialcard)
@@ -56,13 +56,13 @@ Read the [specification coverage](docs/classic-transport.md), [Classic hardware 
 
 ## Installation
 
-Add SocialCard `2.0.0` to your application's `pom.xml`.
+Add SocialCard `2.0.1` to your application's `pom.xml`.
 
 ```xml
 <dependency>
     <groupId>io.github.vijiyarathan-rithush</groupId>
     <artifactId>socialcard</artifactId>
-    <version>2.0.0</version>
+    <version>2.0.1</version>
 </dependency>
 ```
 
