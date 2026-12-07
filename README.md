@@ -21,7 +21,7 @@ A Java 25 library for creating, reading and writing NDEF messages through a PC/S
 
 SocialCard connects to an NFC card through a PC/SC reader and stores NDEF messages
 containing links, text, contacts or Wi-Fi credentials. Use it as a Maven dependency
-in a console application, desktop application or another Java project.
+in a desktop application, service or any other Java project.
 
 - Create immutable domain objects with separate fluent `Creator` classes.
 - Combine different content types in one message, preserving their order.
@@ -48,9 +48,9 @@ Use the same `ReaderService.create()`, `connect()`, `writeURI()` and `readURIs()
 - Classic identification requires the complete ACR122U-style PC/SC Classic 1K storage-card ATR. The directory, sector access conditions, mapping version and NDEF allocation are checked on every operation. An ATR identifies a driver-reported profile and cannot establish chip authenticity.
 - For NTAG215 automatic selection, this branch recognises the Ultralight-family ATR on ACR122-named readers and requests the NTAG215 product version. Drivers exposing another ATR, reader name or command set can now fail at connection time. Applications managing a known NTAG215 themselves can still use the original `ReaderRepository(CardChannel)`.
 - Each contiguous MAD1 NFC sector contributes 48 bytes. All 15 sectors provide 720 bytes for TLVs. With the mandatory NDEF TLV at offset zero, an extended header leaves space for 715 message bytes plus a terminator, or 716 bytes at exact fit. Other applications and TLVs can reduce that space.
-- Standard read-only sectors can be read. Writing requires a consistent writable allocation and a supported existing NDEF TLV. A following application TLV blocks replacement. Shrinking a message can leave earlier payload bytes beyond its new terminator.
+- Standard read-only sectors can be read. Updating an existing NDEF message requires a consistent writable allocation and a supported existing NDEF TLV. A following application TLV blocks replacement. Shrinking a message can leave earlier payload bytes beyond its new terminator.
 - A successful write includes read-back verification. If communication fails, the owned connection requests a reset and releases its reader lock. Present the intended card again, reconnect and inspect its contents before deciding whether to write. An interrupted update may already have reached the card.
-- Formatting, administrative keys, permanently locking sectors and Classic 4K are outside this implementation. The Studio release has a separate NTAG215 write path. For digital business cards intended for diverse phones, the NFC Forum Type 2 layout on NTAG215 has broader interoperability. Test the intended phone, app and record type.
+- An ordinary write replaces the NDEF message on a supported, mapped card. If the Classic 1K is factory blank, the same write() call verifies the blank transport layout, initializes the NDEF mapping and verifies the result. No command-line tool or special initialization flag is required. For digital business cards intended for diverse phones, the NFC Forum Type 2 layout on NTAG215 has broader interoperability. Test the intended phone, app and record type.
 
 Read the [specification coverage](docs/classic-transport.md), [Classic hardware acceptance plan and mobile platform references](docs/classic-hardware-acceptance.md) and [published SocialCard guides](https://docs.rithush.dev/socialcard/).
 
@@ -296,7 +296,7 @@ encoding, capacity checks, card communication and write verification.
 | Service is not connected | Call `connect()` inside the try-with-resources block before reading or writing. |
 | Capacity exceeded | Reduce content. NTAG215 normally advertises 496 bytes. On Classic, inspect the MAD allocation and the NDEF TLV offset. |
 | Invalid URI | Include a scheme such as `https://`; encode spaces as `%20`. |
-| Unsupported card or layout | Check the driver-reported ATR and reader profile. On Classic, check the existing MAD1, access bits and NDEF TLV. A factory-new Classic card needs separate issuer provisioning. |
+| Unsupported card or layout | Check the driver-reported ATR and reader profile. On Classic, check the existing MAD1, access bits and NDEF TLV. First-write initialization requires factory transport configuration and empty data blocks in every sector. |
 
 Hardware access is exercised with test doubles in automated tests. The reported
 ACR122U/NTAG215 setup is the project's reference hardware, not a compatibility
@@ -310,7 +310,11 @@ cd socialcard
 mvn clean verify
 ```
 
-Use JDK 25. `com.rvi.Main` contains a runnable reader example.
+Use JDK 25. `com.rvi.Main` uses the reader `ACS ACR122 0` by default and writes the website and welcome text.
+
+Use the ordinary **Main** configuration to replace NDEF on an already mapped card. For a factory-blank Classic 1K, explicitly call `initializeBlankClassic(message)` from Java code. The demo does not expose initialization or reader selection as command-line arguments. A normal `write(message)` or `writeURI(uri)` never initializes a Classic card.
+
+The initializer checks all 16 sectors before the first update. It accepts factory transport permissions, the factory keys and data blocks filled with zeroes or FF. It allocates all 15 data sectors to NDEF, preserves block 0 and the factory Key B, publishes the directory last, and reads back the mapped data before reporting success. This configuration is intended for public NFC messages. Keep the card on the reader throughout. An interrupted initialization may leave a partially prepared card which the blank-card check will reject.
 
 ## License
 

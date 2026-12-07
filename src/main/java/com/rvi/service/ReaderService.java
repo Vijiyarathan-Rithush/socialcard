@@ -36,6 +36,7 @@ public final class ReaderService implements IReaderService
 
     public ReaderService(final IReaderRepository repository)
     {
+
         if (repository == null)
         {
             throw new ReaderServiceException("Repository is missing");
@@ -49,6 +50,7 @@ public final class ReaderService implements IReaderService
 
     ReaderService(final Supplier<CardTerminals> terminalProvider, final String readerName)
     {
+
         if (terminalProvider == null)
         {
             throw new ReaderServiceException("Terminal provider is missing");
@@ -97,6 +99,7 @@ public final class ReaderService implements IReaderService
     /** Creates a disconnected service selecting the exact, nonblank PC/SC reader name at connect time. */
     public static IReaderService create(final String readerName)
     {
+
         if (readerName == null || readerName.isBlank())
         {
             throw new ReaderServiceException("Reader name is missing or blank");
@@ -114,6 +117,7 @@ public final class ReaderService implements IReaderService
     @Override
     public synchronized void connect()
     {
+
         if (terminalProvider == null && selectedTerminal == null)
         {
             throw new ReaderServiceException("The supplied repository uses an externally managed connection");
@@ -126,7 +130,16 @@ public final class ReaderService implements IReaderService
 
         try
         {
-            final CardTerminal terminal = selectedTerminal == null ? findTerminal() : selectedTerminal;
+            final CardTerminal terminal;
+
+            if (selectedTerminal == null)
+            {
+                terminal = findTerminal();
+            }
+            else
+            {
+                terminal = selectedTerminal;
+            }
             final String terminalName = terminal.getName();
 
             if (!CONNECTED_READERS.add(terminalName))
@@ -141,6 +154,7 @@ public final class ReaderService implements IReaderService
             }
             finally
             {
+
                 if (card == null)
                 {
                     CONNECTED_READERS.remove(terminalName);
@@ -155,6 +169,7 @@ public final class ReaderService implements IReaderService
 
     private void connect(final CardTerminal terminal) throws CardException
     {
+
         if (!terminal.isCardPresent())
         {
             throw new ReaderServiceException("Place a card on reader " + terminal.getName() + " before calling connect()");
@@ -190,6 +205,7 @@ public final class ReaderService implements IReaderService
 
     private void disconnect(final boolean reset)
     {
+
         if (card == null)
         {
             return;
@@ -255,6 +271,20 @@ public final class ReaderService implements IReaderService
     }
 
     @Override
+    public synchronized void initializeBlankClassic(final NDefMessage message)
+    {
+        requireRepository();
+        try
+        {
+            repository.initializeBlankClassic(message);
+        }
+        catch (CardException exception)
+        {
+            throw connectionFailure("Classic initialization was not verified. Inspect the card before retrying.", exception);
+        }
+    }
+
+    @Override
     public void close()
     {
         disconnect();
@@ -289,6 +319,7 @@ public final class ReaderService implements IReaderService
 
         for (final CardTerminal terminal : terminals)
         {
+
             if (readerName.equals(terminal.getName()))
             {
                 return terminal;
@@ -300,6 +331,7 @@ public final class ReaderService implements IReaderService
 
     private void requireRepository()
     {
+
         if (repository == null)
         {
             throw new ReaderServiceException("Service is not connected; call connect() first");

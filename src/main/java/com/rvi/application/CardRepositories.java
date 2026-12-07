@@ -15,6 +15,9 @@ import java.util.Locale;
 /** Selects an NDEF storage mapping for an already connected PC/SC storage card. */
 public final class CardRepositories
 {
+    private static final int SUCCESS_STATUS = 0x9000;
+    private static final String ACR122_READER_MARKER = "ACR122";
+
     // ACR122U API 2.04, Table 2. These complete frames include the PC/SC RID,
     // ISO 14443-A Part 3 standard byte, card name, reserved bytes and XOR check byte.
     private static final HexFormat HEX = HexFormat.of();
@@ -41,26 +44,58 @@ public final class CardRepositories
      */
     public static IReaderRepository forCard(final Card card, final String readerName) throws CardException
     {
+
         if (card == null || readerName == null || readerName.isBlank())
         {
             throw new ReaderServiceException("An active card and reader name are required");
         }
+
         final CardChannel channel = card.getBasicChannel();
         final ATR atr = card.getATR();
-        final byte[] bytes = atr == null ? new byte[0] : atr.getBytes();
+        final byte[] bytes = atrBytes(atr);
+
         if (Arrays.equals(CLASSIC_1K, bytes))
         {
             return new MifareClassicRepository(card, channel);
         }
-        if (Arrays.equals(ULTRALIGHT, bytes) && readerName.toUpperCase(Locale.ROOT).contains("ACR122"))
+
+        if (Arrays.equals(ULTRALIGHT, bytes) && isAcr122Reader(readerName))
         {
             final ResponseAPDU response = channel.transmit(GET_VERSION);
-            if (response.getSW() == 0x9000 && Arrays.equals(NTAG215_VERSION, response.getData()))
+
+            if (isNtag215Response(response))
             {
                 return new ReaderRepository(channel);
             }
+
             throw new ReaderServiceException("The reader could not confirm the NTAG215 product version");
         }
+
         throw new ReaderServiceException("Unsupported storage-card ATR or reader identification profile");
+    }
+
+    private static byte[] atrBytes(final ATR atr)
+    {
+
+        if (atr == null)
+        {
+            return new byte[0];
+        }
+        return atr.getBytes();
+    }
+
+    private static boolean isAcr122Reader(final String readerName)
+    {
+        return readerName.toUpperCase(Locale.ROOT).contains(ACR122_READER_MARKER);
+    }
+
+    private static boolean isNtag215Response(final ResponseAPDU response)
+    {
+
+        if (response.getSW() != SUCCESS_STATUS)
+        {
+            return false;
+        }
+        return Arrays.equals(NTAG215_VERSION, response.getData());
     }
 }

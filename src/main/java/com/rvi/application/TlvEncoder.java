@@ -15,6 +15,7 @@ public final class TlvEncoder
     /** Wraps validated NDEF bytes in an NDEF TLV with a terminator, using extended length when needed. */
     public byte[] encode(final NDefMessage message)
     {
+
         if (message == null)
         {
             throw new TlvException("NDEF message is missing");

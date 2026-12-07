@@ -163,8 +163,24 @@ final class ClassicLayoutTest
 
         for (final boolean writable : new boolean[] {true, false})
         {
-            final int dataCondition = writable ? 0 : 2;
-            final int trailerCondition = writable ? 3 : 6;
+            final int dataCondition;
+            if (writable)
+            {
+                dataCondition = 0;
+            }
+            else
+            {
+                dataCondition = 2;
+            }
+            final int trailerCondition;
+            if (writable)
+            {
+                trailerCondition = 3;
+            }
+            else
+            {
+                trailerCondition = 6;
+            }
             for (int group = 0; group <= 3; group++)
             {
                 for (int code = 0; code < 8; code++)
@@ -172,7 +188,15 @@ final class ClassicLayoutTest
                     final int[] groups = {dataCondition, dataCondition, dataCondition, trailerCondition};
                     final boolean matches = code == groups[group];
                     groups[group] = code;
-                    final byte[] trailer = conditions(writable ? 0x40 : 0x43, groups);
+                    final byte[] trailer;
+                    if (writable)
+                    {
+                        trailer = conditions(0x40, groups);
+                    }
+                    else
+                    {
+                        trailer = conditions(0x43, groups);
+                    }
                     if (matches)
                     {
                         assertEquals(writable, layout.validateTrailer(trailer, false));
@@ -192,8 +216,24 @@ final class ClassicLayoutTest
         final byte[] directory = directory(1, 2);
         for (final boolean issuerWrite : new boolean[] {true, false})
         {
-            final int dataCondition = issuerWrite ? 4 : 2;
-            final int trailerCondition = issuerWrite ? 3 : 6;
+            final int dataCondition;
+            if (issuerWrite)
+            {
+                dataCondition = 4;
+            }
+            else
+            {
+                dataCondition = 2;
+            }
+            final int trailerCondition;
+            if (issuerWrite)
+            {
+                trailerCondition = 3;
+            }
+            else
+            {
+                trailerCondition = 6;
+            }
             for (int group = 1; group <= 3; group++)
             {
                 for (int code = 0; code < 8; code++)

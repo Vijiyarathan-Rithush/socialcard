@@ -39,6 +39,7 @@ final class ClassicLayout
         }
 
         // The manufacturer block's condition is only a recommendation (AN1304 Table 4 note i).
+
         if (!access.matches(1, MAD_DATA_ISSUER_WRITE, TRAILER_ISSUER_WRITE)
             && !access.matches(1, DATA_READ_ONLY, TRAILER_READ_ONLY))
         {
@@ -70,6 +71,7 @@ final class ClassicLayout
 
             if (aid == NFC_AID)
             {
+
                 if (count == 0)
                 {
                     first = sector;
@@ -107,7 +109,16 @@ final class ClassicLayout
 
             for (int bit = 0; bit < Byte.SIZE; bit++)
             {
-                final int feedback = (register & 0x80) == 0 ? 0 : 0x1D;
+                final int feedback;
+
+                if ((register & 0x80) == 0)
+                {
+                    feedback = 0;
+                }
+                else
+                {
+                    feedback = 0x1D;
+                }
                 register = ((register << 1) ^ feedback) & 0xFF;
             }
         }
@@ -127,6 +138,7 @@ final class ClassicLayout
 
     int block(final int logicalBlockIndex)
     {
+
         if (logicalBlockIndex < 0 || logicalBlockIndex >= sectorCount * DATA_BLOCKS_PER_SECTOR)
         {
             throw new IndexOutOfBoundsException("Block is outside the MAD1 NFC allocation");
@@ -149,6 +161,7 @@ final class ClassicLayout
 
         // All minor versions of the same major remain accessible (AN1304 Table 12).
         final int rights = gpb & 0x0F;
+
         if (rights == 0 && access.matches(0, DATA_READ_WRITE, TRAILER_ISSUER_WRITE))
         {
             return true;
@@ -156,6 +169,7 @@ final class ClassicLayout
 
         if (rights == 3 && access.matches(0, DATA_READ_ONLY, TRAILER_READ_ONLY))
         {
+
             if (writing)
             {
                 throw new ReaderServiceException("The NFC sector is read-only");
@@ -171,6 +185,7 @@ final class ClassicLayout
     {
         static Access decode(final byte[] trailer)
         {
+
             if (trailer == null || trailer.length != 16)
             {
                 throw new ReaderServiceException("Expected a 16-byte Classic sector trailer");
@@ -195,6 +210,7 @@ final class ClassicLayout
         {
             for (int block = firstDataBlock; block < DATA_BLOCKS_PER_SECTOR; block++)
             {
+
                 if (condition(block) != dataCondition)
                 {
                     return false;

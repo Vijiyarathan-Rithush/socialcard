@@ -21,6 +21,7 @@ public record NDefMessage(byte[] data)
 
     public NDefMessage
     {
+
         if (data == null || data.length == 0)
         {
             throw new NDefMessageException("NDEF data is missing or empty");
@@ -33,6 +34,7 @@ public record NDefMessage(byte[] data)
 
         while (input.hasRemaining())
         {
+
             if (input.remaining() < 2)
             {
                 throw new NDefMessageException("Incomplete record header");
@@ -82,8 +84,10 @@ public record NDefMessage(byte[] data)
 
     private static void validateValue(final int typeNameFormat, final byte[] type, final byte[] payload)
     {
+
         if (typeNameFormat == WELL_KNOWN_TYPE)
         {
+
             if (type.length != 1)
             {
                 throw new NDefMessageException("Expected a one-byte well-known type");
@@ -91,6 +95,7 @@ public record NDefMessage(byte[] data)
 
             if (type[0] == 0x55)
             {
+
                 if (Byte.toUnsignedInt(payload[0]) > 0x23)
                 {
                     throw new NDefMessageException("Unsupported URI prefix");
@@ -150,8 +155,10 @@ public record NDefMessage(byte[] data)
 
     private static long readPayloadLength(final ByteBuffer input, final boolean shortRecord)
     {
+
         if (shortRecord)
         {
+
             if (input.remaining() < 1)
             {
                 throw new NDefMessageException("Incomplete payload length");
@@ -161,6 +168,7 @@ public record NDefMessage(byte[] data)
         }
         else
         {
+
             if (input.remaining() < Integer.BYTES)
             {
                 throw new NDefMessageException("Incomplete payload length");

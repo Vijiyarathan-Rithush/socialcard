@@ -8,6 +8,7 @@ public record NDefWifi(String ssid, WifiAuthentication authentication, WifiEncry
 {
     public NDefWifi
     {
+
         if (ssid == null || ssid.isEmpty() || !StandardCharsets.UTF_8.newEncoder().canEncode(ssid)
                 || ssid.getBytes(StandardCharsets.UTF_8).length > 32)
         {
@@ -26,6 +27,7 @@ public record NDefWifi(String ssid, WifiAuthentication authentication, WifiEncry
 
         if (authentication == WifiAuthentication.OPEN)
         {
+
             if (encryption != WifiEncryption.NONE || !password.isEmpty())
             {
                 throw new NDefValueException("Open Wi-Fi requires no encryption and no password");
@@ -33,6 +35,7 @@ public record NDefWifi(String ssid, WifiAuthentication authentication, WifiEncry
         }
         else
         {
+
             if (encryption != WifiEncryption.AES)
             {
                 throw new NDefValueException("WPA2-Personal requires AES encryption");

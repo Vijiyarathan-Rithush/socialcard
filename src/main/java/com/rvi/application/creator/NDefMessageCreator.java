@@ -15,6 +15,7 @@ public final class NDefMessageCreator
     /** Appends a non-null typed content value, preserving insertion order. */
     public NDefMessageCreator add(final NDefContent content)
     {
+
         if (content == null)
         {
             throw new NDefValueException("NDEF content is missing");

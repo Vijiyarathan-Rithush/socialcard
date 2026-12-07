@@ -26,6 +26,7 @@ public final class ReaderMonitor implements AutoCloseable
     /** Starts one background monitor. May be called only once, before close(). Listener callbacks run on the monitor thread. */
     public synchronized void start()
     {
+
         if (!started.compareAndSet(false, true))
         {
             throw new IllegalStateException("Monitor already started or closed");
@@ -40,10 +41,12 @@ public final class ReaderMonitor implements AutoCloseable
         {
             while (running.get())
             {
+
                 if (!terminal.waitForCardPresent(TIMEOUT))
                 {
                     continue;
                 }
+
                 if (!running.get())
                 {
                     return;
@@ -53,8 +56,10 @@ public final class ReaderMonitor implements AutoCloseable
 
                 while (running.get())
                 {
+
                     if (terminal.waitForCardAbsent(TIMEOUT))
                     {
+
                         if (running.get())
                         {
                             listener.onCardRemoved(terminal);
@@ -67,6 +72,7 @@ public final class ReaderMonitor implements AutoCloseable
         }
         catch (CardException | RuntimeException ex)
         {
+
             if (running.get())
             {
                 listener.onError(ex);

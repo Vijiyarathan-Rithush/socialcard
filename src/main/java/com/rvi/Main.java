@@ -11,17 +11,18 @@ import com.rvi.service.ReaderService;
 
 public final class Main
 {
-    public static void main(final String[] args)
+    private static final String DEFAULT_READER_NAME = "ACS ACR122 0";
+
+    public static void main()
     {
+        final String readerName = DEFAULT_READER_NAME;
         final NDefMessage message = createMessage();
 
-        try (final IReaderService service = ReaderService.create())
+        try (final IReaderService service = ReaderService.create(readerName))
         {
             service.connect();
             service.write(message);
-
-            final NDefMessage stored = service.read();
-            System.out.println("Card written and verified: %d NDEF bytes".formatted(stored.data().length));
+            System.out.printf("Card written and verified: %d NDEF bytes%n", message.data().length);
         }
     }
 

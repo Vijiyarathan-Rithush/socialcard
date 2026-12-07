@@ -26,6 +26,7 @@ public final class NDefEncoder
     /** Encodes one absolute URI without hardware; accepts the same schemes as NDefUri. */
     public NDefMessage encodeURI(final String url)
     {
+
         if (url == null)
         {
             throw new NDefEncodingException("URL is null");
@@ -37,6 +38,7 @@ public final class NDefEncoder
     /** Encodes a nonempty URI list in order. Null, blank and relative URIs are rejected. */
     public NDefMessage encodeURIs(final List<String> urls)
     {
+
         if (urls == null || urls.isEmpty())
         {
             throw new NDefEncodingException("URLs are missing");
@@ -46,6 +48,7 @@ public final class NDefEncoder
 
         for (final String url : urls)
         {
+
             if (url == null || url.isBlank())
             {
                 throw new NDefEncodingException("URL is null or blank");
@@ -69,6 +72,7 @@ public final class NDefEncoder
     /** Encodes a nonempty list of typed content in order, choosing short or long record lengths automatically. */
     public NDefMessage encode(final List<NDefContent> contents)
     {
+
         if (contents == null || contents.isEmpty())
         {
             throw new NDefEncodingException("NDEF contents are missing");

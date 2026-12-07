@@ -168,7 +168,17 @@ final class ClassicConnectionTest
             final int failAt = position;
             final ClassicTestTerminal terminal = new ClassicTestTerminal();
             final byte[][] before = terminal.snapshot();
-            terminal.inject = (index, command) -> index == failAt ? Fault.STATUS : Fault.NONE;
+            terminal.inject = (index, command) ->
+            {
+                if (index == failAt)
+                {
+                    return Fault.STATUS;
+                }
+                else
+                {
+                    return Fault.NONE;
+                }
+            };
             try (final IReaderService service = ReaderService.createForTerminal(terminal))
             {
                 service.connect();
@@ -199,7 +209,17 @@ final class ClassicConnectionTest
     void rejectsAnUnexpectedDataLengthEvenWhenTheStatusIsSuccessful(final int instruction)
     {
         final ClassicTestTerminal terminal = new ClassicTestTerminal();
-        terminal.inject = (index, command) -> command.getINS() == instruction ? Fault.LENGTH : Fault.NONE;
+        terminal.inject = (index, command) ->
+        {
+            if (command.getINS() == instruction)
+            {
+                return Fault.LENGTH;
+            }
+            else
+            {
+                return Fault.NONE;
+            }
+        };
 
         try (final IReaderService service = ReaderService.createForTerminal(terminal))
         {
@@ -218,8 +238,17 @@ final class ClassicConnectionTest
     void rejectsCorruptDirectoryOrDataDuringReadBack(final int corruptedBlock)
     {
         final ClassicTestTerminal terminal = new ClassicTestTerminal();
-        terminal.inject = (index, command) -> terminal.attemptedWrites() > 0
-                && command.getINS() == 0xB0 && command.getP2() == corruptedBlock ? Fault.FLIP_READ_BYTE : Fault.NONE;
+        terminal.inject = (index, command) ->
+        {
+            if (terminal.attemptedWrites() > 0 && command.getINS() == 0xB0 && command.getP2() == corruptedBlock)
+            {
+                return Fault.FLIP_READ_BYTE;
+            }
+            else
+            {
+                return Fault.NONE;
+            }
+        };
         try (final IReaderService service = ReaderService.createForTerminal(terminal))
         {
             service.connect();
@@ -236,7 +265,17 @@ final class ClassicConnectionTest
     void dropsTheConnectionAfterALostWriteAcknowledgementAndAllowsInspection()
     {
         final ClassicTestTerminal terminal = new ClassicTestTerminal();
-        terminal.inject = (index, command) -> command.getINS() == 0xD6 ? Fault.LOSE_ACK : Fault.NONE;
+        terminal.inject = (index, command) ->
+        {
+            if (command.getINS() == 0xD6)
+            {
+                return Fault.LOSE_ACK;
+            }
+            else
+            {
+                return Fault.NONE;
+            }
+        };
         try (final IReaderService service = ReaderService.createForTerminal(terminal))
         {
             service.connect();
@@ -255,8 +294,17 @@ final class ClassicConnectionTest
     {
         final ClassicTestTerminal reader = new ClassicTestTerminal();
         final byte[][] replacement = reader.snapshot();
-        reader.inject = (index, command) -> command.getINS() == 0xD6 && reader.attemptedWrites() == 3
-                ? Fault.REMOVE : Fault.NONE;
+        reader.inject = (index, command) ->
+        {
+            if (command.getINS() == 0xD6 && reader.attemptedWrites() == 3)
+            {
+                return Fault.REMOVE;
+            }
+            else
+            {
+                return Fault.NONE;
+            }
+        };
 
         try (final IReaderService service = ReaderService.createForTerminal(reader))
         {
@@ -283,7 +331,17 @@ final class ClassicConnectionTest
     void releasesTheReaderAfterRemovalEvenIfResetFailsAndRequiresExplicitReconnection()
     {
         final ClassicTestTerminal terminal = new ClassicTestTerminal();
-        terminal.inject = (index, command) -> command.getINS() == 0x86 ? Fault.REMOVE : Fault.NONE;
+        terminal.inject = (index, command) ->
+        {
+            if (command.getINS() == 0x86)
+            {
+                return Fault.REMOVE;
+            }
+            else
+            {
+                return Fault.NONE;
+            }
+        };
         terminal.failDisconnect = true;
         try (final IReaderService first = ReaderService.createForTerminal(terminal);
              final IReaderService next = ReaderService.createForTerminal(terminal))

@@ -9,6 +9,7 @@ public record NDefUri(String uri) implements NDefContent
 {
     public NDefUri
     {
+
         if (uri == null || uri.isBlank())
         {
             throw new NDefValueException("URI is missing or blank");
@@ -25,6 +26,7 @@ public record NDefUri(String uri) implements NDefContent
 
             if ("http".equalsIgnoreCase(parsed.getScheme()) || "https".equalsIgnoreCase(parsed.getScheme()))
             {
+
                 if (parsed.getHost() == null || parsed.getUserInfo() != null)
                 {
                     throw new NDefValueException("Expected a web URI with a host and without user information");

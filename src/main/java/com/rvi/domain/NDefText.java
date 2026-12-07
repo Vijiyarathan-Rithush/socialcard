@@ -10,6 +10,7 @@ public record NDefText(String text, String language) implements NDefContent
 {
     public NDefText
     {
+
         if (text == null || text.isEmpty())
         {
             throw new NDefValueException("Text is missing or empty");

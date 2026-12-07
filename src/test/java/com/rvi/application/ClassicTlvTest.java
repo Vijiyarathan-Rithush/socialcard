@@ -25,9 +25,24 @@ final class ClassicTlvTest
     {
         // URI RTD with an https:// prefix. Short records have five overhead bytes, long ones eight.
         final boolean shortRecord = size <= 259;
-        final int overhead = shortRecord ? 5 : 8;
+        final int overhead;
+        if (shortRecord)
+        {
+            overhead = 5;
+        }
+        else
+        {
+            overhead = 8;
+        }
         final byte[] data = new byte[size];
-        data[0] = (byte) (shortRecord ? 0xD1 : 0xC1);
+        if (shortRecord)
+        {
+            data[0] = (byte) 0xD1;
+        }
+        else
+        {
+            data[0] = (byte) 0xC1;
+        }
         data[1] = 1;
         final int payloadSize = size - overhead + 1;
         if (shortRecord)
@@ -48,7 +63,15 @@ final class ClassicTlvTest
     private static byte[] initial(final int offset, final NDefMessage previous)
     {
         final byte[] memory = new byte[CAPACITY];
-        final byte[] tlv = previous == null ? new byte[] {3, 0, (byte) 0xFE} : new TlvEncoder().encode(previous);
+        final byte[] tlv;
+        if (previous == null)
+        {
+            tlv = new byte[] {3, 0, (byte) 0xFE};
+        }
+        else
+        {
+            tlv = new TlvEncoder().encode(previous);
+        }
         System.arraycopy(tlv, 0, memory, offset, tlv.length);
         return memory;
     }
@@ -83,7 +106,15 @@ final class ClassicTlvTest
             assertArrayEquals(Arrays.copyOf(initial, start), Arrays.copyOf(state, start));
             if (state[lengthOffset] != 0)
             {
-                final int headerSize = next >= 255 ? 4 : 2;
+                final int headerSize;
+                if (next >= 255)
+                {
+                    headerSize = 4;
+                }
+                else
+                {
+                    headerSize = 2;
+                }
                 final int body = start + headerSize;
                 assertArrayEquals(expected.data(), Arrays.copyOfRange(state, body, body + next));
                 assertEquals(next, visibleLength(state, start));
@@ -99,7 +130,14 @@ final class ClassicTlvTest
     private static int visibleLength(final byte[] state, final int start)
     {
         final int first = Byte.toUnsignedInt(state[start + 1]);
-        return first == 255 ? Byte.toUnsignedInt(state[start + 2]) * 256 + Byte.toUnsignedInt(state[start + 3]) : first;
+        if (first == 255)
+        {
+            return Byte.toUnsignedInt(state[start + 2]) * 256 + Byte.toUnsignedInt(state[start + 3]);
+        }
+        else
+        {
+            return first;
+        }
     }
 
     @ParameterizedTest
@@ -112,7 +150,14 @@ final class ClassicTlvTest
         writeAndTrace(memory, expected);
 
         assertEquals(expected, ClassicTlv.read(memory));
-        assertEquals(terminated ? (byte) 0xFE : (byte) 'x', memory[CAPACITY - 1]);
+        if (terminated)
+        {
+            assertEquals((byte) 0xFE, memory[CAPACITY - 1]);
+        }
+        else
+        {
+            assertEquals((byte) 'x', memory[CAPACITY - 1]);
+        }
     }
 
     @Test
@@ -209,7 +254,14 @@ final class ClassicTlvTest
                         }
                     })));
             assertEquals(failAt + 1, calls[0]);
-            assertArrayEquals(failAt == 0 ? before : acknowledged.get(failAt - 1), snapshot);
+            if (failAt == 0)
+            {
+                assertArrayEquals(before, snapshot);
+            }
+            else
+            {
+                assertArrayEquals(acknowledged.get(failAt - 1), snapshot);
+            }
         }
     }
 }

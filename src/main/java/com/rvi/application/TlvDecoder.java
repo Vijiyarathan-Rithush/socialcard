@@ -44,6 +44,7 @@ public final class TlvDecoder
 
     private Header readHeader(final byte[] data)
     {
+
         if (data == null || data.length < 2)
         {
             throw new TlvException("Incomplete TLV header");

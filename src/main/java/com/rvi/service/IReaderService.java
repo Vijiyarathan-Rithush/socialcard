@@ -2,6 +2,7 @@ package com.rvi.service;
 
 import com.rvi.application.NDefDecoder;
 import com.rvi.domain.NDefContent;
+import com.rvi.application.exception.ReaderServiceException;
 import com.rvi.domain.NDefMessage;
 
 import java.util.List;
@@ -26,6 +27,7 @@ public interface IReaderService extends AutoCloseable
 
     /**
      * Replaces the mapped NDEF message and verifies it by reading back. Requires an active connection.
+     * Does not initialize a Classic 1K. Use initializeBlankClassic(message) for a factory-blank card.
      * On a Classic communication failure the service closes its owned connection and requests a reset.
      * An interrupted write can leave changed bytes. Inspect the intended card after reconnecting.
      */
@@ -52,4 +54,10 @@ public interface IReaderService extends AutoCloseable
     /** Releases the card connection, including when leaving a try-with-resources block. */
     @Override
     void close();
+
+    /** Initializes a factory-blank Classic 1K, writes its first NDEF message and verifies it. */
+    default void initializeBlankClassic(final NDefMessage message)
+    {
+        throw new ReaderServiceException("Initialization requires a factory-blank MIFARE Classic 1K");
+    }
 }

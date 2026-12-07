@@ -22,7 +22,7 @@ final class ClassicTestTerminal extends CardTerminal
     static final int FIRST_SECTOR = 4;
     static final int LAST_SECTOR = 10;
     static final HexFormat HEX = HexFormat.of();
-    enum Fault { NONE, STATUS, LENGTH, REMOVE, LOSE_ACK, FLIP_READ_BYTE }
+    enum Fault { NONE, STATUS, REJECT_AUTH, LENGTH, REMOVE, LOSE_ACK, FLIP_READ_BYTE }
 
     final byte[][] blocks = new byte[64][16];
     final List<CommandAPDU> commands = new ArrayList<>();
@@ -59,6 +59,26 @@ final class ClassicTestTerminal extends CardTerminal
         // Independent, known-length URI record for https://a, starting with one NULL TLV.
         final byte[] fixture = HEX.parseHex("000306d10102550461fe");
         System.arraycopy(fixture, 0, blocks[FIRST_SECTOR * 4], 0, fixture.length);
+    }
+
+    private boolean factoryFixture;
+
+    static ClassicTestTerminal factoryBlank()
+    {
+        final ClassicTestTerminal terminal = new ClassicTestTerminal();
+        terminal.factoryFixture = true;
+        for (int block = 1; block < terminal.blocks.length; block++)
+        {
+            if (block % 4 == 3)
+            {
+                terminal.blocks[block] = HEX.parseHex("ffffffffffffff078069ffffffffffff");
+            }
+            else
+            {
+                terminal.blocks[block] = new byte[16];
+            }
+        }
+        return terminal;
     }
 
     void setPermissions(final int sector, final String accessAndGpb)
@@ -239,7 +259,22 @@ final class ClassicTestTerminal extends CardTerminal
             }
             if (fault == Fault.STATUS)
             {
+                return new ResponseAPDU(HEX.parseHex("6f00"));
+            }
+            if (fault == Fault.REJECT_AUTH)
+            {
+                assertEquals(0x86, command.getINS());
                 return new ResponseAPDU(HEX.parseHex("6300"));
+            }
+
+            if (factoryFixture && command.getINS() == 0x86)
+            {
+                int sector = Byte.toUnsignedInt(command.getData()[2]) / 4;
+                if (!Arrays.equals(slotZero, Arrays.copyOf(blocks[sector * 4 + 3], 6)))
+                {
+                    authenticatedSector = -1;
+                    return new ResponseAPDU(HEX.parseHex("6300"));
+                }
             }
 
             byte[] data = process(command);
@@ -250,7 +285,14 @@ final class ClassicTestTerminal extends CardTerminal
             }
             if (fault == Fault.LENGTH)
             {
-                data = Arrays.copyOf(data, data.length == 0 ? 1 : data.length - 1);
+                if (data.length == 0)
+                {
+                    data = Arrays.copyOf(data, 1);
+                }
+                else
+                {
+                    data = Arrays.copyOf(data, data.length - 1);
+                }
             }
             if (fault == Fault.FLIP_READ_BYTE)
             {
@@ -275,7 +317,8 @@ final class ClassicTestTerminal extends CardTerminal
                     assertEquals(0, command.getNe());
                     assertEquals(6, parameters.length);
                     final String key = HEX.formatHex(parameters);
-                    assertTrue(key.equals("a0a1a2a3a4a5") || key.equals("d3f7d3f7d3f7"));
+                    assertTrue(key.equals("a0a1a2a3a4a5") || key.equals("d3f7d3f7d3f7")
+                            || (factoryFixture && key.equals("ffffffffffff")));
                     slotZero = parameters;
                     authenticatedSector = -1;
                 }
@@ -288,9 +331,20 @@ final class ClassicTestTerminal extends CardTerminal
                     assertTrue(target < 64);
                     assertArrayEquals(new byte[] {1, 0, (byte) target, 0x60, 0}, parameters);
                     authenticatedSector = target / 4;
-                    assertTrue(authenticatedSector == 0 || dataBlock(authenticatedSector * 4));
-                    final String expectedKey = authenticatedSector == 0 ? "a0a1a2a3a4a5" : "d3f7d3f7d3f7";
-                    assertArrayEquals(HEX.parseHex(expectedKey), slotZero);
+                    if (!factoryFixture)
+                    {
+                        assertTrue(authenticatedSector == 0 || dataBlock(authenticatedSector * 4));
+                        final String expectedKey;
+                        if (authenticatedSector == 0)
+                        {
+                            expectedKey = "a0a1a2a3a4a5";
+                        }
+                        else
+                        {
+                            expectedKey = "d3f7d3f7d3f7";
+                        }
+                        assertArrayEquals(HEX.parseHex(expectedKey), slotZero);
+                    }
                 }
                 case 0xB0 ->
                 {
@@ -298,15 +352,33 @@ final class ClassicTestTerminal extends CardTerminal
                     assertEquals(authenticatedSector, block / 4);
                     assertEquals(0, parameters.length);
                     assertEquals(16, command.getNe());
-                    return blocks[block].clone();
+                    final byte[] result = blocks[block].clone();
+                    if (factoryFixture && block % 4 == 3)
+                    {
+                        Arrays.fill(result, 0, 6, (byte) 0);
+                        if (result[6] != (byte) 0xFF)
+                        {
+                            Arrays.fill(result, 10, 16, (byte) 0);
+                        }
+                    }
+                    return result;
                 }
                 case 0xD6 ->
                 {
-                    assertTrue(dataBlock(block), "Write outside the assigned data blocks");
+                    if (factoryFixture)
+                    {
+                        assertTrue(block > 0 && block < 64);
+                        final byte[] trailer = blocks[block / 4 * 4 + 3];
+                        assertTrue(trailer[6] == (byte) 0xFF || (block >= 4 && block % 4 != 3 && trailer[9] == 0x40));
+                    }
+                    else
+                    {
+                        assertTrue(dataBlock(block), "Write outside the assigned data blocks");
+                        assertEquals(0x40, blocks[block / 4 * 4 + 3][9]);
+                    }
                     assertEquals(authenticatedSector, block / 4);
                     assertEquals(0, command.getNe());
                     assertEquals(16, parameters.length);
-                    assertEquals(0x40, blocks[block / 4 * 4 + 3][9]);
                     blocks[block] = parameters.clone();
                 }
                 default -> throw new AssertionError("Unexpected instruction " + command.getINS());

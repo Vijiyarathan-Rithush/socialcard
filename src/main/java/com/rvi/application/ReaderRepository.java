@@ -39,6 +39,7 @@ public final class ReaderRepository implements IReaderRepository
 
     public ReaderRepository(final CardChannel cardChannel)
     {
+
         if (cardChannel == null)
         {
             throw new ReaderServiceException("Card channel is missing");
@@ -71,6 +72,7 @@ public final class ReaderRepository implements IReaderRepository
     @Override
     public void write(final NDefMessage message) throws CardException
     {
+
         if (message == null)
         {
             throw new ReaderServiceException("NDEF message is missing");
@@ -114,7 +116,16 @@ public final class ReaderRepository implements IReaderRepository
         final int paddedLength = paddedLength(length, capacity);
         final int terminatorOffset = length - 1;
         final int pageOffset = terminatorOffset / PAGE_SIZE_BYTES;
-        final byte[] lastPage = pageOffset == 0 ? firstPage : readPage(FIRST_USER_PAGE + pageOffset);
+        final byte[] lastPage;
+
+        if (pageOffset == 0)
+        {
+            lastPage = firstPage;
+        }
+        else
+        {
+            lastPage = readPage(FIRST_USER_PAGE + pageOffset);
+        }
 
         if (Byte.toUnsignedInt(lastPage[terminatorOffset % PAGE_SIZE_BYTES]) != TERMINATOR)
         {
@@ -122,9 +133,11 @@ public final class ReaderRepository implements IReaderRepository
         }
 
         final int pendingPages = Byte.toUnsignedInt(firstPage[PAGE_SIZE_BYTES - 1]);
+
         if (length == 3 && (pendingPages & INCOMPLETE_WRITE_MASK) != 0)
         {
             final int pendingLength = (pendingPages & ~INCOMPLETE_WRITE_MASK) * PAGE_SIZE_BYTES;
+
             if (pendingLength < 2 * PAGE_SIZE_BYTES)
             {
                 throw new TlvException("Invalid page count for an incomplete NDEF write");
@@ -240,6 +253,7 @@ public final class ReaderRepository implements IReaderRepository
 
     private static void validatePage(final int page)
     {
+
         if (page < FIRST_USER_PAGE || page > LAST_USER_PAGE)
         {
             throw new ReaderServiceException("NTAG215 user pages range from " + FIRST_USER_PAGE + " to " + LAST_USER_PAGE);

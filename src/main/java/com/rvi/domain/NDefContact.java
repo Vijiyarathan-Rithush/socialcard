@@ -42,6 +42,7 @@ public record NDefContact(String firstName, String lastName, String email, Strin
 
     private static String optional(final String value)
     {
+
         if (value == null)
         {
             return "";
