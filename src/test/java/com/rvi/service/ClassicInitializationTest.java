@@ -56,16 +56,15 @@ final class ClassicInitializationTest
     }
 
     @Test
-    void ordinaryWriteOnBlankCardInitializesIt()
+    void ordinaryWriteOnBlankCardFailsWithoutWritingAnyBlock()
     {
         final ClassicTestTerminal card = ClassicTestTerminal.factoryBlank();
         try (var reader = ReaderService.createForTerminal(card))
         {
             reader.connect();
-            reader.writeURI(URL);
-            assertEquals(List.of(URL), reader.readURIs());
+            assertThrows(ReaderServiceException.class, () -> reader.writeURI(URL));
         }
-        assertTrue(card.attemptedWrites() > 0);
+        assertEquals(0, card.attemptedWrites());
     }
 
     @Test

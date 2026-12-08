@@ -2,7 +2,7 @@
 
 # SocialCard
 
-A Java 25 library for creating, reading and writing NDEF messages through a PC/SC reader. Release 2.0.1 supports NTAG215 and automatic initialization of factory-blank MIFARE Classic 1K cards.
+A Java 25 library for creating, reading and writing NDEF messages through a PC/SC reader. Supports NTAG215 and MIFARE Classic 1K.
 
 ![Java](https://img.shields.io/badge/Java-25-111111?style=for-the-badge)
 [![Maven Central](https://img.shields.io/maven-central/v/io.github.vijiyarathan-rithush/socialcard?style=for-the-badge&color=111111&label=Maven%20Central)](https://central.sonatype.com/artifact/io.github.vijiyarathan-rithush/socialcard)
@@ -43,20 +43,21 @@ Earlier releases were exercised with an ACS ACR122U and NTAG215. The new automat
 
 ## MIFARE Classic on this branch
 
-Use the same `ReaderService.create()`, `connect()`, `writeURI()` and `readURIs()` calls shown below. Build this checkout with JDK 25 to try the feature. The Maven dependency in the installation section identifies the published NTAG215 release.
+On an already mapped card, use the same `ReaderService.create()`, `connect()`, `writeURI()` and `readURIs()` calls shown below. Build this checkout with JDK 25 for the explicit-only behavior described here.
 
 - Classic identification requires the complete ACR122U-style PC/SC Classic 1K storage-card ATR. The directory, sector access conditions, mapping version and NDEF allocation are checked on every operation. An ATR identifies a driver-reported profile and cannot establish chip authenticity.
 - For NTAG215 automatic selection, this branch recognises the Ultralight-family ATR on ACR122-named readers and requests the NTAG215 product version. Drivers exposing another ATR, reader name or command set can now fail at connection time. Applications managing a known NTAG215 themselves can still use the original `ReaderRepository(CardChannel)`.
 - Each contiguous MAD1 NFC sector contributes 48 bytes. All 15 sectors provide 720 bytes for TLVs. With the mandatory NDEF TLV at offset zero, an extended header leaves space for 715 message bytes plus a terminator, or 716 bytes at exact fit. Other applications and TLVs can reduce that space.
 - Standard read-only sectors can be read. Updating an existing NDEF message requires a consistent writable allocation and a supported existing NDEF TLV. A following application TLV blocks replacement. Shrinking a message can leave earlier payload bytes beyond its new terminator.
 - A successful write includes read-back verification. If communication fails, the owned connection requests a reset and releases its reader lock. Present the intended card again, reconnect and inspect its contents before deciding whether to write. An interrupted update may already have reached the card.
-- An ordinary write replaces the NDEF message on a supported, mapped card. If the Classic 1K is factory blank, the same write() call verifies the blank transport layout, initializes the NDEF mapping and verifies the result. No command-line tool or special initialization flag is required. For digital business cards intended for diverse phones, the NFC Forum Type 2 layout on NTAG215 has broader interoperability. Test the intended phone, app and record type.
+- An ordinary `write(message)` or `writeURI(uri)` replaces NDEF on an already mapped card. If the existing mapping cannot be opened for writing, the operation fails without trying to initialize the card. For a factory-blank Classic 1K, call `initializeBlankClassic(message)` explicitly from Java.
+- For digital business cards intended for diverse phones, the NFC Forum Type 2 layout on NTAG215 has broader interoperability. Test the intended phone, app and record type.
 
 Read the [specification coverage](docs/classic-transport.md), [Classic hardware acceptance plan and mobile platform references](docs/classic-hardware-acceptance.md) and [published SocialCard guides](https://docs.rithush.dev/socialcard/).
 
 ## Installation
 
-Add SocialCard `2.0.1` to your application's `pom.xml`.
+Add SocialCard `2.0.1` to your application's `pom.xml`. The published 2.0.1 artifact can still initialize a factory-blank Classic card during an ordinary write. The explicit-only change described above is not in that artifact.
 
 ```xml
 <dependency>
@@ -296,7 +297,7 @@ encoding, capacity checks, card communication and write verification.
 | Service is not connected | Call `connect()` inside the try-with-resources block before reading or writing. |
 | Capacity exceeded | Reduce content. NTAG215 normally advertises 496 bytes. On Classic, inspect the MAD allocation and the NDEF TLV offset. |
 | Invalid URI | Include a scheme such as `https://`; encode spaces as `%20`. |
-| Unsupported card or layout | Check the driver-reported ATR and reader profile. On Classic, check the existing MAD1, access bits and NDEF TLV. First-write initialization requires factory transport configuration and empty data blocks in every sector. |
+| Unsupported card or layout | Check the driver-reported ATR and reader profile. On Classic, check the existing MAD1, access bits and NDEF TLV. Explicit initialization requires factory transport configuration and empty data blocks in every sector. |
 
 Hardware access is exercised with test doubles in automated tests. The reported
 ACR122U/NTAG215 setup is the project's reference hardware, not a compatibility
