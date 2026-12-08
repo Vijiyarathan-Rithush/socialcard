@@ -24,7 +24,6 @@ final class MifareClassicRepository implements IReaderRepository
     private static final int READ_BINARY_INSTRUCTION = 0xB0;
     private static final int UPDATE_BINARY_INSTRUCTION = 0xD6;
     private static final int SUCCESS_STATUS = 0x9000;
-    private static final int AUTHENTICATION_FAILED_STATUS = 0x6300;
     private static final int NO_DATA_BYTES = 0;
     private static final int DIRECTORY_AUTHENTICATION_BLOCK = 1;
     private static final int VOLATILE_SLOT = 0;
@@ -66,19 +65,7 @@ final class MifareClassicRepository implements IReaderRepository
         }
         exclusively(() ->
         {
-            load(DIRECTORY_KEY);
-            final ResponseAPDU directoryAuthentication = send(
-                    authenticationCommand(DIRECTORY_AUTHENTICATION_BLOCK),
-                    "authenticate sector 0");
-            final Snapshot before;
-
-            if (isAuthenticationFailure(directoryAuthentication))
-            {
-                initializeCheckedBlank(message);
-                return null;
-            }
-            requireSuccess(directoryAuthentication, NO_DATA_BYTES, "authenticate sector 0");
-            before = inspectAuthenticatedDirectory(true);
+            final Snapshot before = inspect(true);
             ClassicTlv.write(before.memory(), message, (logical, data) ->
             {
                 final int physical = before.layout().block(logical);
@@ -88,11 +75,6 @@ final class MifareClassicRepository implements IReaderRepository
             verify(before, message);
             return null;
         });
-    }
-
-    private static boolean isAuthenticationFailure(final ResponseAPDU response)
-    {
-        return response.getSW() == AUTHENTICATION_FAILED_STATUS && response.getNr() == NO_DATA_BYTES;
     }
 
     @Override
@@ -267,12 +249,7 @@ final class MifareClassicRepository implements IReaderRepository
     private Snapshot inspect(final boolean writing) throws CardException
     {
         load(DIRECTORY_KEY);
-        authenticate(1);
-        return inspectAuthenticatedDirectory(writing);
-    }
-
-    private Snapshot inspectAuthenticatedDirectory(final boolean writing) throws CardException
-    {
+        authenticate(DIRECTORY_AUTHENTICATION_BLOCK);
         final byte[] directory = Arrays.copyOf(readBlock(1), 2 * BLOCK_BYTES);
         System.arraycopy(readBlock(2), 0, directory, BLOCK_BYTES, BLOCK_BYTES);
         final ClassicLayout layout = ClassicLayout.parse(directory, readBlock(3));
