@@ -12,7 +12,19 @@ import java.util.Arrays;
 import java.util.HexFormat;
 import java.util.Locale;
 
-/** Selects an NDEF storage mapping for an already connected PC/SC storage card. */
+/**
+ * Selects an NDEF storage mapping for an already connected PC/SC card.
+ *
+ * <p>The factory checks the reader-reported card profile and, for NTAG215,
+ * the product version. Identification does not establish chip authenticity.
+ * Most applications should use {@link com.rvi.service.ReaderService} to
+ * manage the connection and select the repository automatically.
+ *
+ * <p>The returned repository borrows the supplied connection. Keep it open
+ * for the entire operation and release it when finished.
+ *
+ * @see com.rvi.service.IReaderService
+ */
 public final class CardRepositories
 {
     private static final int SUCCESS_STATUS = 0x9000;

@@ -17,6 +17,20 @@ import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Supplier;
 
+/**
+ * Creates and owns a PC/SC card connection for supported NFC profiles.
+ *
+ * Use {@link #listReaders()} to discover exact reader names. A service is disconnected until {@link #connect()} is called. Supported profiles include NTAG215 and MIFARE Classic 1K. Keep the card in the field throughout an operation.
+ *
+ * <p>Example (with the corresponding SocialCard types imported):
+ * <pre>{@code
+ * try (IReaderService reader = ReaderService.create())
+ * {
+ *     reader.connect();
+ *     System.out.println(reader.readURIs());
+ * }
+ * }</pre>
+ */
 public final class ReaderService implements IReaderService
 {
     private static final Set<String> CONNECTED_READERS = ConcurrentHashMap.newKeySet();
@@ -29,11 +43,19 @@ public final class ReaderService implements IReaderService
     private Card card;
     private String connectedReaderName;
 
+    /**
+     * Creates a disconnected service for the first available reader.
+     */
     public ReaderService()
     {
         this(() -> TerminalFactory.getDefault().terminals(), null);
     }
 
+    /**
+     * Creates a service using an externally managed repository.
+     *
+     * @param repository the externally managed card repository
+     */
     public ReaderService(final IReaderRepository repository)
     {
 
@@ -69,9 +91,9 @@ public final class ReaderService implements IReaderService
     }
 
     /**
-     * Lists exact PC/SC reader names without connecting to a card.
-     * @return an immutable list, empty when no reader is connected
-     * @throws ReaderServiceException if PC/SC discovery fails
+     * Lists the exact names of available PC/SC readers without opening a card connection.
+     *
+     * @return an immutable list of reader names
      */
     public static List<String> listReaders()
     {
@@ -90,13 +112,22 @@ public final class ReaderService implements IReaderService
         }
     }
 
-    /** Creates a disconnected service selecting the first available reader at connect time. */
+    /**
+     * Creates a disconnected service for the first available reader or the named reader.
+     *
+     * @return a new disconnected service
+     */
     public static IReaderService create()
     {
         return new ReaderService();
     }
 
-    /** Creates a disconnected service selecting the exact, nonblank PC/SC reader name at connect time. */
+    /**
+     * Creates a disconnected service for the first available reader or the named reader.
+     *
+     * @param readerName the exact PC/SC reader name
+     * @return a new disconnected service
+     */
     public static IReaderService create(final String readerName)
     {
 
@@ -108,12 +139,21 @@ public final class ReaderService implements IReaderService
         return new ReaderService(() -> TerminalFactory.getDefault().terminals(), readerName);
     }
 
-    /** Creates a disconnected service for the supplied monitor terminal. */
+    /**
+     * Creates a disconnected service for the terminal that reported a card event.
+     *
+     * @param terminal the PC/SC terminal to use
+     * @return a new disconnected service
+     */
     public static IReaderService createForTerminal(final CardTerminal terminal)
     {
         return new ReaderService(terminal);
     }
 
+    /**
+     * Opens a connection to the selected reader and identifies the supported card profile. Place the card on the reader first.
+     * @throws com.rvi.application.exception.ReaderServiceException if the operation cannot be completed
+     */
     @Override
     public synchronized void connect()
     {
@@ -197,6 +237,9 @@ public final class ReaderService implements IReaderService
         }
     }
 
+    /**
+     * Releases the owned connection. Repeated calls are safe.
+     */
     @Override
     public synchronized void disconnect()
     {
@@ -228,18 +271,35 @@ public final class ReaderService implements IReaderService
         }
     }
 
+    /**
+     * Encodes one absolute URI without accessing a reader.
+     *
+     * @param message the validated NDEF message
+     * @return the encoded NDEF message
+     */
     @Override
     public NDefMessage encodeURI(final String message)
     {
         return encoder.encodeURI(message);
     }
 
+    /**
+     * Encodes absolute URIs in their supplied order without accessing a reader.
+     *
+     * @param urls the nonempty list of absolute URIs
+     * @return the encoded NDEF message
+     */
     @Override
     public NDefMessage encodeURIs(final List<String> urls)
     {
         return encoder.encodeURIs(urls);
     }
 
+    /**
+     * Reads and validates the NDEF message from the connected card.
+     *
+     * @return the validated message
+     */
     @Override
     public synchronized NDefMessage read()
     {
@@ -255,6 +315,12 @@ public final class ReaderService implements IReaderService
         }
     }
 
+    /**
+     * Replaces the mapped NDEF message and verifies it by reading it back. An interrupted write can leave changed bytes. Reconnect and inspect the card before retrying.
+     *
+     * @param message the validated NDEF message
+     * @throws com.rvi.application.exception.ReaderServiceException if the operation cannot be completed
+     */
     @Override
     public synchronized void write(final NDefMessage message)
     {
@@ -270,6 +336,12 @@ public final class ReaderService implements IReaderService
         }
     }
 
+    /**
+     * Explicitly initializes a factory-blank Classic 1K for public NDEF access, writes the supplied message and verifies it. This changes sector configuration. Use an owned test card and keep it on the reader until verification finishes.
+     *
+     * @param message the validated NDEF message
+     * @throws com.rvi.application.exception.ReaderServiceException if the operation cannot be completed
+     */
     @Override
     public synchronized void initializeBlankClassic(final NDefMessage message)
     {
@@ -284,6 +356,9 @@ public final class ReaderService implements IReaderService
         }
     }
 
+    /**
+     * Releases resources owned by this object.
+     */
     @Override
     public void close()
     {

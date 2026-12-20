@@ -16,6 +16,17 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 
+/**
+ * Encodes typed content as a validated NDEF message without a reader.
+ *
+ * Record order follows the input list. Use {@link com.rvi.application.TlvEncoder} when a tag-memory wrapper is needed.
+ *
+ * <p>Example (with the corresponding SocialCard types imported):
+ * <pre>{@code
+ * NDefMessage message = new NDefEncoder().encodeURIs(
+ *         List.of("https://example.org", "tel:+41791234567"));
+ * }</pre>
+ */
 public final class NDefEncoder
 {
     private static final int MAX_SHORT_PAYLOAD_LENGTH = 0xFF;
@@ -23,7 +34,12 @@ public final class NDefEncoder
     private static final int MESSAGE_BEGIN_MASK = 0x80;
     private static final int MESSAGE_END_MASK = 0x40;
 
-    /** Encodes one absolute URI without hardware; accepts the same schemes as NDefUri. */
+    /**
+     * Encodes one absolute URI without accessing a reader.
+     *
+     * @param url the absolute URI to encode
+     * @return the encoded NDEF message
+     */
     public NDefMessage encodeURI(final String url)
     {
 
@@ -35,7 +51,12 @@ public final class NDefEncoder
         return encodeURIs(List.of(url));
     }
 
-    /** Encodes a nonempty URI list in order. Null, blank and relative URIs are rejected. */
+    /**
+     * Encodes absolute URIs in their supplied order without accessing a reader.
+     *
+     * @param urls the nonempty list of absolute URIs
+     * @return the encoded NDEF message
+     */
     public NDefMessage encodeURIs(final List<String> urls)
     {
 
@@ -69,7 +90,12 @@ public final class NDefEncoder
         return encode(contents);
     }
 
-    /** Encodes a nonempty list of typed content in order, choosing short or long record lengths automatically. */
+    /**
+     * Encodes the ordered content values into an NDEF message without accessing hardware.
+     *
+     * @param contents the ordered, nonempty content values
+     * @return the encoded NDEF message
+     */
     public NDefMessage encode(final List<NDefContent> contents)
     {
 

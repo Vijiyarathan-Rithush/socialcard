@@ -11,16 +11,31 @@ import javax.smartcardio.CardTerminal;
 import java.util.Objects;
 
 
+/**
+ * A listener that writes a supplied NDEF message when a card is inserted.
+ *
+ * Use with {@link ReaderMonitor} for automatic writes. Each insertion can replace existing content on the selected card. Errors are logged through SLF4J.
+ */
 public final class ReaderListener implements IReaderListener
 {
     private static final Logger LOGGER = LoggerFactory.getLogger(ReaderListener.class);
     private final NDefMessage message;
 
+    /**
+     * Creates a listener that writes the supplied message on insertion.
+     *
+     * @param message the validated NDEF message
+     */
     public ReaderListener(NDefMessage message)
     {
         this.message = Objects.requireNonNull(message, "NDEF message must not be null");
     }
 
+    /**
+     * Connects to the terminal, writes the configured message and closes the service. Failures are logged.
+     *
+     * @param terminal the PC/SC terminal to use
+     */
     @Override
     public void onCardInserted(final CardTerminal terminal)
     {
@@ -36,12 +51,22 @@ public final class ReaderListener implements IReaderListener
         }
     }
 
+    /**
+     * Handles removal of the previously detected card.
+     *
+     * @param terminal the PC/SC terminal to use
+     */
     @Override
     public void onCardRemoved(final CardTerminal terminal)
     {
         LOGGER.info("Card removed");
     }
 
+    /**
+     * Handles a reader or callback failure.
+     *
+     * @param exception the failure being reported
+     */
     @Override
     public void onError(final Exception exception)
     {

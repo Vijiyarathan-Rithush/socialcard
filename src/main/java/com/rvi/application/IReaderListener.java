@@ -2,15 +2,31 @@ package com.rvi.application;
 
 import javax.smartcardio.CardTerminal;
 
-/** Monitor callbacks execute on a background thread. Keep them short and dispatch UI work. */
+/**
+ * Receives card presence and error notifications from a {@link ReaderMonitor}.
+ *
+ * Callbacks run on the monitor thread. Keep them short and dispatch UI updates to the UI thread. A card can be removed before a subsequent connection succeeds.
+ */
 public interface IReaderListener
 {
-    /** Called when a card is detected; the monitor itself does not connect to it. */
+    /**
+     * Receives a card insertion event. The monitor has not opened a connection.
+     *
+     * @param terminal the terminal reporting the card
+     */
     void onCardInserted(CardTerminal terminal);
 
-    /** Called after the previously detected card is removed. */
+    /**
+     * Receives the removal event for the previously detected card.
+     *
+     * @param terminal the terminal reporting removal
+     */
     void onCardRemoved(CardTerminal terminal);
 
-    /** Reports a polling or callback failure while active; monitoring then stops. */
+    /**
+     * Receives a polling or callback failure while the monitor is active.
+     *
+     * @param exception the failure that stopped monitoring
+     */
     void onError(Exception exception);
 }

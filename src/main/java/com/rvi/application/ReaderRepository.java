@@ -12,6 +12,11 @@ import javax.smartcardio.ResponseAPDU;
 import java.io.ByteArrayOutputStream;
 import java.util.Arrays;
 
+/**
+ * Reads and writes the supported NTAG215 layout through a supplied card channel.
+ *
+ * The caller owns the channel and its connection. For automatic profile selection and connection cleanup, use {@link com.rvi.service.ReaderService} instead.
+ */
 public final class ReaderRepository implements IReaderRepository
 {
 
@@ -37,6 +42,11 @@ public final class ReaderRepository implements IReaderRepository
     private final TlvEncoder tlvEncoder = new TlvEncoder();
     private final TlvDecoder tlvDecoder = new TlvDecoder();
 
+    /**
+     * Creates an NTAG215 repository over the supplied card channel.
+     *
+     * @param cardChannel the externally managed card channel
+     */
     public ReaderRepository(final CardChannel cardChannel)
     {
 
@@ -50,6 +60,11 @@ public final class ReaderRepository implements IReaderRepository
 
 
 
+    /**
+     * Reads and validates the NDEF message from the connected card.
+     *
+     * @return the validated message
+     */
     @Override
     public NDefMessage read() throws CardException
     {
@@ -69,6 +84,12 @@ public final class ReaderRepository implements IReaderRepository
         return tlvDecoder.decode(output.toByteArray());
     }
 
+    /**
+     * Replaces the mapped NDEF message and verifies it by reading it back. An interrupted write can leave changed bytes. Reconnect and inspect the card before retrying.
+     *
+     * @param message the validated NDEF message
+     * @throws com.rvi.application.exception.ReaderServiceException if the operation cannot be completed
+     */
     @Override
     public void write(final NDefMessage message) throws CardException
     {

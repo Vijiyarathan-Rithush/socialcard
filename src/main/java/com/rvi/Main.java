@@ -9,10 +9,18 @@ import com.rvi.domain.NDefUri;
 import com.rvi.service.IReaderService;
 import com.rvi.service.ReaderService;
 
+/**
+ * Demonstrates writing and verifying a link and text record.
+ *
+ * The demo uses the configured reader name and replaces the tag's existing message. Review the reader and card before running it.
+ */
 public final class Main
 {
     private static final String DEFAULT_READER_NAME = "ACS ACR122 0";
 
+    /**
+     * Runs the demonstration using the configured reader. This replaces the card's existing message.
+     */
     public static void main()
     {
         final String readerName = DEFAULT_READER_NAME;

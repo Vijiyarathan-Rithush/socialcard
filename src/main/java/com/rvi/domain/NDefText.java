@@ -6,6 +6,12 @@ import java.nio.charset.StandardCharsets;
 import java.util.IllformedLocaleException;
 import java.util.Locale;
 
+/**
+ * Creates an exception describing the failure.
+ *
+ * @param text the text content
+ * @param language the BCP 47 language tag
+ */
 public record NDefText(String text, String language) implements NDefContent
 {
     public NDefText

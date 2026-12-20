@@ -22,7 +22,17 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 
-/** Decodes supported NDEF records without requiring a reader or a TLV wrapper. */
+/**
+ * Decodes supported NDEF records into typed Java values.
+ *
+ * Use {@link #decode(NDefMessage)} for all supported values or {@link #decodeURIs(NDefMessage)} for links. Unsupported payload formats may be rejected.
+ *
+ * <p>Example (with the corresponding SocialCard types imported):
+ * <pre>{@code
+ * NDefMessage message = new NDefEncoder().encodeURI("https://example.org");
+ * List<NDefContent> values = new NDefDecoder().decode(message);
+ * }</pre>
+ */
 public final class NDefDecoder
 {
     private static final List<String> URI_PREFIXES = List.of(
@@ -34,12 +44,10 @@ public final class NDefDecoder
             "urn:epc:raw:", "urn:epc:", "urn:nfc:");
 
     /**
-     * Returns immutable typed content in record order. vCards support SocialCard's
-     * name, email, text phone and website fields; unsupported fields are rejected.
-     * WSC decoding supports a single open or WPA2/AES credential.
-     * @param message validated NDEF message, not null
-     * @return decoded content
-     * @throws NDefMessageException if a payload cannot be represented by the domain model
+     * Decodes supported records in their original order.
+     *
+     * @param message the validated NDEF message
+     * @return the ordered typed content values
      */
     public List<NDefContent> decode(final NDefMessage message)
     {
@@ -105,7 +113,12 @@ public final class NDefDecoder
         return List.copyOf(contents);
     }
 
-    /** Returns only URI strings in record order; other supported records are skipped. */
+    /**
+     * Extracts URI strings from supported records in message order.
+     *
+     * @param message the validated NDEF message
+     * @return an immutable list of URI strings
+     */
     public List<String> decodeURIs(final NDefMessage message)
     {
         return decode(message, true).stream().filter(NDefUri.class::isInstance)

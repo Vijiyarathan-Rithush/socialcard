@@ -4,6 +4,15 @@ import com.rvi.domain.exception.NDefValueException;
 
 import java.nio.charset.StandardCharsets;
 
+/**
+ * Creates an exception describing the failure.
+ *
+ * @param firstName the optional first name
+ * @param lastName the optional last name
+ * @param email the optional email address
+ * @param phone the optional phone number
+ * @param website the optional HTTP or HTTPS website
+ */
 public record NDefContact(String firstName, String lastName, String email, String phone, String website) implements NDefContent
 {
     public NDefContact

@@ -7,6 +7,20 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicBoolean;
 
+/**
+ * Reports card insertion and removal on one PC/SC terminal.
+ *
+ * The monitor runs callbacks on a background thread. Start it once and close it when finished. It does not open a card connection. A callback may still be running when close returns.
+ *
+ * <p>Example (with the corresponding SocialCard types imported):
+ * <pre>{@code
+ * try (ReaderMonitor monitor = new ReaderMonitor(terminal, listener))
+ * {
+ *     monitor.start();
+ *     System.in.read();
+ * }
+ * }</pre>
+ */
 public final class ReaderMonitor implements AutoCloseable
 {
     private final CardTerminal terminal;
@@ -17,13 +31,21 @@ public final class ReaderMonitor implements AutoCloseable
     private static final int TIMEOUT = 500;
     private final ExecutorService executor = Executors.newSingleThreadExecutor();
 
+    /**
+     * Creates a monitor for one terminal and listener.
+     *
+     * @param terminal the PC/SC terminal to use
+     * @param listener the callback listener for card events
+     */
     public ReaderMonitor(final CardTerminal terminal, final IReaderListener listener)
     {
         this.terminal = Objects.requireNonNull(terminal);
         this.listener = Objects.requireNonNull(listener);
     }
 
-    /** Starts one background monitor. May be called only once, before close(). Listener callbacks run on the monitor thread. */
+    /**
+     * Starts background polling. A monitor can be started only once.
+     */
     public synchronized void start()
     {
 
@@ -85,7 +107,9 @@ public final class ReaderMonitor implements AutoCloseable
         }
     }
 
-    /** Requests monitoring to stop and shuts down its executor; an in-flight callback may finish. */
+    /**
+     * Releases resources owned by this object.
+     */
     @Override
     public synchronized void close()
     {

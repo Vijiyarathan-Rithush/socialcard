@@ -9,6 +9,11 @@ import java.nio.charset.CodingErrorAction;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 
+/**
+ * Creates an exception describing the failure.
+ *
+ * @param data the encoded bytes
+ */
 public record NDefMessage(byte[] data)
 {
     private static final int MESSAGE_BEGIN_MASK = 0x80;
@@ -178,18 +183,34 @@ public record NDefMessage(byte[] data)
         }
     }
 
+    /**
+     * Compares this value with another object.
+     *
+     * @param other the object to compare with
+     * @return true if the objects have equal values
+     */
     @Override
     public boolean equals(final Object other)
     {
         return other instanceof NDefMessage message && Arrays.equals(data, message.data);
     }
 
+    /**
+     * Returns a hash code based on the message bytes.
+     *
+     * @return the hash code
+     */
     @Override
     public int hashCode()
     {
         return Arrays.hashCode(data);
     }
 
+    /**
+     * Returns a defensive copy of the validated NDEF bytes.
+     *
+     * @return a new byte array
+     */
     @Override
     public byte[] data()
     {

@@ -5,6 +5,11 @@ import com.rvi.domain.exception.NDefValueException;
 import java.net.URI;
 import java.net.URISyntaxException;
 
+/**
+ * Creates an exception describing the failure.
+ *
+ * @param uri the absolute URI to write
+ */
 public record NDefUri(String uri) implements NDefContent
 {
     public NDefUri

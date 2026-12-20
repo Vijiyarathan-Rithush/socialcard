@@ -4,6 +4,14 @@ import com.rvi.domain.exception.NDefValueException;
 
 import java.nio.charset.StandardCharsets;
 
+/**
+ * Creates an exception describing the failure.
+ *
+ * @param ssid the network name in UTF-8
+ * @param authentication the Wi-Fi authentication mode
+ * @param encryption the Wi-Fi encryption mode
+ * @param password the Wi-Fi password or hexadecimal key
+ */
 public record NDefWifi(String ssid, WifiAuthentication authentication, WifiEncryption encryption, String password) implements NDefContent
 {
     public NDefWifi
@@ -48,6 +56,11 @@ public record NDefWifi(String ssid, WifiAuthentication authentication, WifiEncry
         }
     }
 
+    /**
+     * Returns a description with the password redacted.
+     *
+     * @return a safe description of the Wi-Fi record
+     */
     @Override
     public String toString()
     {

@@ -6,6 +6,16 @@ import com.rvi.domain.NDefMessage;
 import java.nio.ByteBuffer;
 import java.util.Arrays;
 
+/**
+ * Reads an NDEF TLV beginning at offset zero.
+ *
+ * The decoder checks the declared length and terminator. Use {@link #encodedLength(byte[])} to determine the required size from a complete header before reading the body.
+ *
+ * <p>Example (with the corresponding SocialCard types imported):
+ * <pre>{@code
+ * NDefMessage message = new TlvDecoder().decode(tlv);
+ * }</pre>
+ */
 public final class TlvDecoder
 {
     private static final int NDEF_TYPE = 0x03;
@@ -13,7 +23,12 @@ public final class TlvDecoder
     private static final int TERMINATOR = 0xFE;
     private static final int MAX_NDEF_LENGTH = 0xFFFE;
 
-    /** Unwraps an NDEF TLV starting at offset zero; rejects missing terminators and invalid content. */
+    /**
+     * Unwraps an NDEF TLV at offset zero and validates its length and terminator.
+     *
+     * @param data the encoded bytes
+     * @return the validated NDEF message
+     */
     public NDefMessage decode(final byte[] data)
     {
         final Header header = readHeader(data);
@@ -36,7 +51,12 @@ public final class TlvDecoder
         return new NDefMessage(Arrays.copyOfRange(data, header.headerLength(), header.headerLength() + header.valueLength()));
     }
 
-    /** Returns the TLV size including header and terminator from a complete header; the body need not be present. */
+    /**
+     * Determines the complete TLV size from a header. The payload need not be present.
+     *
+     * @param data the encoded bytes
+     * @return the size including header, value and terminator
+     */
     public int encodedLength(final byte[] data)
     {
         return readHeader(data).totalLength();
