@@ -11,9 +11,11 @@ import java.util.Arrays;
  *
  * The decoder checks the declared length and terminator. Use {@link #encodedLength(byte[])} to determine the required size from a complete header before reading the body.
  *
- * <p>Example (with the corresponding SocialCard types imported):
+ * <p>Example with the corresponding types imported
  * <pre>{@code
- * NDefMessage message = new TlvDecoder().decode(tlv);
+ * final NDefMessage original = new NDefEncoder().encodeURI("https://example.org");
+ * final byte[] tlv = new TlvEncoder().encode(original);
+ * final NDefMessage message = new TlvDecoder().decode(tlv);
  * }</pre>
  */
 public final class TlvDecoder
@@ -23,11 +25,18 @@ public final class TlvDecoder
     private static final int TERMINATOR = 0xFE;
     private static final int MAX_NDEF_LENGTH = 0xFFFE;
 
+    /** Creates a stateless decoder for a single terminated NDEF TLV at offset zero. */
+    public TlvDecoder()
+    {
+    }
+
     /**
      * Unwraps an NDEF TLV at offset zero and validates its length and terminator.
      *
      * @param data the encoded bytes
      * @return the validated NDEF message
+     * @throws TlvException if the TLV is empty, incomplete or malformed
+     * @throws com.rvi.domain.exception.NDefMessageException if the NDEF bytes are invalid
      */
     public NDefMessage decode(final byte[] data)
     {
@@ -56,6 +65,7 @@ public final class TlvDecoder
      *
      * @param data the encoded bytes
      * @return the size including header, value and terminator
+     * @throws TlvException if the header is missing or invalid
      */
     public int encodedLength(final byte[] data)
     {
@@ -64,7 +74,6 @@ public final class TlvDecoder
 
     private Header readHeader(final byte[] data)
     {
-
         if (data == null || data.length < 2)
         {
             throw new TlvException("Incomplete TLV header");

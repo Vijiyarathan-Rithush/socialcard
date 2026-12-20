@@ -74,6 +74,38 @@ final class NDefCreatorTest
         assertThrows(NDefValueException.class, () -> new NDefTextCreator().text("Hallo").language(language).build());
     }
 
+    @ParameterizedTest
+    @ValueSource(ints = {62, 63, 64})
+    void checksLanguageLengthIndependentlyOfSyntax(final int length)
+    {
+        final String language = "x" + "-abcdefgh".repeat(6) + "-" + "a".repeat(length - 56);
+        assertEquals(length, language.length());
+        if (length > 63)
+        {
+            assertThrows(NDefValueException.class, () -> new NDefText("Hello", language));
+        }
+        else
+        {
+            assertEquals(language, new NDefText("Hello", language).language());
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {31, 32, 33})
+    void checksUtf8SsidBoundary(final int bytes)
+    {
+        final String ssid = "ä".repeat(15) + "x".repeat(bytes - 30);
+        final NDefWifiCreator creator = new NDefWifiCreator().ssid(ssid).password("password");
+        if (bytes > 32)
+        {
+            assertThrows(NDefValueException.class, creator::build);
+        }
+        else
+        {
+            assertEquals(ssid, creator.build().ssid());
+        }
+    }
+
     @Test
     void rejectsLanguagesLongerThanTheSixBitLengthField()
     {

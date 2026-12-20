@@ -18,6 +18,11 @@ public final class Main
 {
     private static final String DEFAULT_READER_NAME = "ACS ACR122 0";
 
+    /** Creates a demo instance for compatibility. Only {@link #main()} performs card I/O. */
+    public Main()
+    {
+    }
+
     /**
      * Runs the demonstration using the configured reader. This replaces the card's existing message.
      */

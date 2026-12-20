@@ -1,30 +1,35 @@
 package com.rvi.service;
 
+import com.rvi.application.CardRepositories;
 import com.rvi.application.IReaderRepository;
 import com.rvi.application.NDefEncoder;
-import com.rvi.application.CardRepositories;
+import com.rvi.application.exception.CardCommunicationException;
 import com.rvi.application.exception.ReaderServiceException;
 import com.rvi.domain.NDefMessage;
 
-import javax.smartcardio.Card;
-import javax.smartcardio.CardException;
-import javax.smartcardio.CardTerminal;
-import javax.smartcardio.CardTerminals;
-import javax.smartcardio.TerminalFactory;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Supplier;
+import javax.smartcardio.Card;
+import javax.smartcardio.CardException;
+import javax.smartcardio.CardTerminal;
+import javax.smartcardio.CardTerminals;
+import javax.smartcardio.TerminalFactory;
 
 /**
  * Creates and owns a PC/SC card connection for supported NFC profiles.
  *
- * Use {@link #listReaders()} to discover exact reader names. A service is disconnected until {@link #connect()} is called. Supported profiles include NTAG215 and MIFARE Classic 1K. Keep the card in the field throughout an operation.
+ * Connection changes and I/O are serialized per service. Only one owned
+ * connection per terminal name is allowed. An injected repository retains
+ * responsibility for its connection, including failure recovery.
  *
- * <p>Example (with the corresponding SocialCard types imported):
+ * <p>Use {@link #listReaders()} to discover exact reader names. A service is disconnected until {@link #connect()} is called. Supported profiles include NTAG215 and MIFARE Classic 1K. Keep the card in the field throughout an operation.
+ *
+ * <p>Example with the corresponding types imported
  * <pre>{@code
- * try (IReaderService reader = ReaderService.create())
+ * try (final IReaderService reader = ReaderService.create())
  * {
  *     reader.connect();
  *     System.out.println(reader.readURIs());
@@ -58,7 +63,6 @@ public final class ReaderService implements IReaderService
      */
     public ReaderService(final IReaderRepository repository)
     {
-
         if (repository == null)
         {
             throw new ReaderServiceException("Repository is missing");
@@ -72,7 +76,6 @@ public final class ReaderService implements IReaderService
 
     ReaderService(final Supplier<CardTerminals> terminalProvider, final String readerName)
     {
-
         if (terminalProvider == null)
         {
             throw new ReaderServiceException("Terminal provider is missing");
@@ -94,6 +97,7 @@ public final class ReaderService implements IReaderService
      * Lists the exact names of available PC/SC readers without opening a card connection.
      *
      * @return an immutable list of reader names
+     * @throws ReaderServiceException if the PC/SC provider cannot enumerate terminals
      */
     public static List<String> listReaders()
     {
@@ -106,14 +110,14 @@ public final class ReaderService implements IReaderService
         {
             return provider.get().list().stream().map(CardTerminal::getName).toList();
         }
-        catch (CardException | IllegalStateException exception)
+        catch (final CardException | IllegalStateException exception)
         {
             throw new ReaderServiceException("Could not list NFC readers; check the PC/SC service and reader driver", exception);
         }
     }
 
     /**
-     * Creates a disconnected service for the first available reader or the named reader.
+     * Creates a disconnected service for the first available reader.
      *
      * @return a new disconnected service
      */
@@ -123,14 +127,14 @@ public final class ReaderService implements IReaderService
     }
 
     /**
-     * Creates a disconnected service for the first available reader or the named reader.
+     * Creates a disconnected service for the named reader.
      *
      * @param readerName the exact PC/SC reader name
+     * @throws ReaderServiceException if the name is missing or blank
      * @return a new disconnected service
      */
     public static IReaderService create(final String readerName)
     {
-
         if (readerName == null || readerName.isBlank())
         {
             throw new ReaderServiceException("Reader name is missing or blank");
@@ -157,7 +161,6 @@ public final class ReaderService implements IReaderService
     @Override
     public synchronized void connect()
     {
-
         if (terminalProvider == null && selectedTerminal == null)
         {
             throw new ReaderServiceException("The supplied repository uses an externally managed connection");
@@ -194,14 +197,13 @@ public final class ReaderService implements IReaderService
             }
             finally
             {
-
                 if (card == null)
                 {
                     CONNECTED_READERS.remove(terminalName);
                 }
             }
         }
-        catch (CardException | IllegalStateException exception)
+        catch (final CardException | IllegalStateException exception)
         {
             throw new ReaderServiceException("Could not connect to the NFC card", exception);
         }
@@ -209,7 +211,6 @@ public final class ReaderService implements IReaderService
 
     private void connect(final CardTerminal terminal) throws CardException
     {
-
         if (!terminal.isCardPresent())
         {
             throw new ReaderServiceException("Place a card on reader " + terminal.getName() + " before calling connect()");
@@ -222,13 +223,13 @@ public final class ReaderService implements IReaderService
             repository = CardRepositories.forCard(connected, terminal.getName());
             card = connected;
         }
-        catch (CardException | RuntimeException exception)
+        catch (final CardException | RuntimeException exception)
         {
             try
             {
                 connected.disconnect(exception instanceof CardException);
             }
-            catch (CardException | RuntimeException cleanupFailure)
+            catch (final CardException | RuntimeException cleanupFailure)
             {
                 exception.addSuppressed(cleanupFailure);
             }
@@ -248,7 +249,6 @@ public final class ReaderService implements IReaderService
 
     private void disconnect(final boolean reset)
     {
-
         if (card == null)
         {
             return;
@@ -258,7 +258,7 @@ public final class ReaderService implements IReaderService
         {
             card.disconnect(reset);
         }
-        catch (CardException | IllegalStateException exception)
+        catch (final CardException | IllegalStateException exception)
         {
             throw new ReaderServiceException("Could not disconnect from the NFC card", exception);
         }
@@ -274,8 +274,9 @@ public final class ReaderService implements IReaderService
     /**
      * Encodes one absolute URI without accessing a reader.
      *
-     * @param message the validated NDEF message
+     * @param message an absolute URI including its scheme
      * @return the encoded NDEF message
+     * @throws com.rvi.application.exception.NDefEncodingException if URI input is missing or invalid
      */
     @Override
     public NDefMessage encodeURI(final String message)
@@ -288,6 +289,7 @@ public final class ReaderService implements IReaderService
      *
      * @param urls the nonempty list of absolute URIs
      * @return the encoded NDEF message
+     * @throws com.rvi.application.exception.NDefEncodingException if URI input is missing or invalid
      */
     @Override
     public NDefMessage encodeURIs(final List<String> urls)
@@ -303,57 +305,42 @@ public final class ReaderService implements IReaderService
     @Override
     public synchronized NDefMessage read()
     {
-        requireRepository();
-
-        try
-        {
-            return repository.read();
-        }
-        catch (CardException exception)
-        {
-            throw connectionFailure("Could not read the NFC card", exception);
-        }
+        return execute(IReaderRepository::read, "Could not read the NFC card");
     }
 
     /**
-     * Replaces the mapped NDEF message and verifies it by reading it back. An interrupted write can leave changed bytes. Reconnect and inspect the card before retrying.
+     * {@inheritDoc}
+     * A failed exchange releases the owned connection and reader reservation.
      *
      * @param message the validated NDEF message
-     * @throws com.rvi.application.exception.ReaderServiceException if the operation cannot be completed
+     * @throws CardCommunicationException if communication or read-back fails
+     * @throws ReaderServiceException if the card is unavailable or rejects the operation
      */
     @Override
     public synchronized void write(final NDefMessage message)
     {
-        requireRepository();
-
-        try
+        execute(target ->
         {
-            repository.write(message);
-        }
-        catch (CardException exception)
-        {
-            throw connectionFailure("Write was not verified; inspect the card before writing again", exception);
-        }
+            target.write(message);
+            return null;
+        }, "Write was not verified. Inspect the card before writing again.");
     }
 
     /**
      * Explicitly initializes a factory-blank Classic 1K for public NDEF access, writes the supplied message and verifies it. This changes sector configuration. Use an owned test card and keep it on the reader until verification finishes.
      *
      * @param message the validated NDEF message
-     * @throws com.rvi.application.exception.ReaderServiceException if the operation cannot be completed
+     * @throws CardCommunicationException if communication or read-back fails
+     * @throws ReaderServiceException if the card is unavailable or rejects the operation
      */
     @Override
     public synchronized void initializeBlankClassic(final NDefMessage message)
     {
-        requireRepository();
-        try
+        execute(target ->
         {
-            repository.initializeBlankClassic(message);
-        }
-        catch (CardException exception)
-        {
-            throw connectionFailure("Classic initialization was not verified. Inspect the card before retrying.", exception);
-        }
+            target.initializeBlankClassic(message);
+            return null;
+        }, "Classic initialization was not verified. Inspect the card before retrying.");
     }
 
     /**
@@ -365,17 +352,47 @@ public final class ReaderService implements IReaderService
         disconnect();
     }
 
-    private ReaderServiceException connectionFailure(final String message, final CardException cause)
+    @FunctionalInterface
+    private interface CardOperation<T>
+    {
+        T perform(IReaderRepository target) throws CardException;
+    }
+
+    private <T> T execute(final CardOperation<T> operation, final String failureMessage)
+    {
+        if (repository == null)
+        {
+            throw new ReaderServiceException("Service is not connected. Call connect() first.");
+        }
+
+        try
+        {
+            return operation.perform(repository);
+        }
+        catch (final CardCommunicationException failure)
+        {
+            resetAfterFailure(failure);
+            throw failure;
+        }
+        catch (final CardException cause)
+        {
+            final CardCommunicationException failure = new CardCommunicationException(failureMessage, cause);
+            resetAfterFailure(failure);
+            throw failure;
+        }
+    }
+
+    private void resetAfterFailure(final CardCommunicationException failure)
     {
         try
         {
             disconnect(true);
         }
-        catch (RuntimeException cleanupFailure)
+        catch (final RuntimeException cleanupFailure)
         {
-            cause.addSuppressed(cleanupFailure);
+            final Throwable primary = Objects.requireNonNullElse(failure.getCause(), failure);
+            primary.addSuppressed(cleanupFailure);
         }
-        return new ReaderServiceException(message, cause);
     }
 
     private CardTerminal findTerminal() throws CardException
@@ -394,7 +411,6 @@ public final class ReaderService implements IReaderService
 
         for (final CardTerminal terminal : terminals)
         {
-
             if (readerName.equals(terminal.getName()))
             {
                 return terminal;
@@ -402,14 +418,5 @@ public final class ReaderService implements IReaderService
         }
 
         throw new ReaderServiceException("NFC reader was not found: " + readerName);
-    }
-
-    private void requireRepository()
-    {
-
-        if (repository == null)
-        {
-            throw new ReaderServiceException("Service is not connected; call connect() first");
-        }
     }
 }

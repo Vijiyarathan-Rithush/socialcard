@@ -9,6 +9,14 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
 
+import java.nio.ByteBuffer;
+import java.util.Arrays;
+import java.util.HexFormat;
+import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import javax.smartcardio.ATR;
 import javax.smartcardio.Card;
 import javax.smartcardio.CardChannel;
 import javax.smartcardio.CardException;
@@ -16,11 +24,6 @@ import javax.smartcardio.CardTerminal;
 import javax.smartcardio.CardTerminals;
 import javax.smartcardio.CommandAPDU;
 import javax.smartcardio.ResponseAPDU;
-import javax.smartcardio.ATR;
-import java.nio.ByteBuffer;
-import java.util.Arrays;
-import java.util.HexFormat;
-import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -310,6 +313,81 @@ final class ReaderConnectionTest
         assertEquals(1, terminal.card.disconnects);
     }
 
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void releasesNtagReaderOnTransportFailureEvenIfResetFails(final boolean writing)
+    {
+        final FakeTerminal terminal = new FakeTerminal("ACS ACR122U NTAG");
+        final CardException loss = new CardException("Card removed");
+        try (final IReaderService first = service(terminal);
+             final IReaderService next = service(terminal))
+        {
+            first.connect();
+            terminal.card.channel.failure = loss;
+            terminal.card.disconnectFailure = new CardException("Reset failed");
+            final ReaderServiceException failure;
+            if (writing)
+            {
+                failure = assertThrows(ReaderServiceException.class, () -> first.write(message()));
+            }
+            else
+            {
+                failure = assertThrows(ReaderServiceException.class, first::read);
+            }
+
+            assertSame(loss, failure.getCause());
+            assertTrue(terminal.card.reset);
+            assertEquals(1, terminal.card.disconnects);
+            assertEquals(1, loss.getSuppressed().length);
+            assertThrows(ReaderServiceException.class, first::read);
+            assertEquals(2, terminal.card.channel.commands);
+            terminal.card.disconnectFailure = null;
+            terminal.card.channel.failure = null;
+            next.connect();
+        }
+    }
+
+    @Test
+    void excludesASecondOwnerWhileTheFirstConnectionIsOpening() throws Exception
+    {
+        final FakeTerminal terminal = new FakeTerminal("ACS ACR122U Concurrent");
+        final CountDownLatch entered = new CountDownLatch(1);
+        final CountDownLatch release = new CountDownLatch(1);
+        terminal.beforeConnect = () ->
+        {
+            entered.countDown();
+            try
+            {
+                assertTrue(release.await(5, TimeUnit.SECONDS));
+            }
+            catch (final InterruptedException failure)
+            {
+                Thread.currentThread().interrupt();
+                throw new AssertionError(failure);
+            }
+        };
+
+        try (final IReaderService first = service(terminal);
+             final IReaderService second = service(terminal);
+             final var executor = Executors.newSingleThreadExecutor())
+        {
+            final var opening = executor.submit(first::connect);
+            try
+            {
+                assertTrue(entered.await(3, TimeUnit.SECONDS));
+                assertThrows(ReaderServiceException.class, second::connect);
+            }
+            finally
+            {
+                release.countDown();
+            }
+            opening.get(3, TimeUnit.SECONDS);
+            first.disconnect();
+            second.connect();
+            assertEquals(2, terminal.connects);
+        }
+    }
+
     private ReaderService service(final FakeTerminal terminal)
     {
         return new ReaderService(() -> new FakeTerminals(List.of(terminal)), null);
@@ -356,6 +434,7 @@ final class ReaderConnectionTest
         private final String name;
         private final FakeCard card = new FakeCard();
         private boolean present = true;
+        private Runnable beforeConnect;
         private int connects;
         private String protocol;
         private CardException failure;
@@ -375,6 +454,10 @@ final class ReaderConnectionTest
         @Override
         public Card connect(final String protocol) throws CardException
         {
+            if (beforeConnect != null)
+            {
+                beforeConnect.run();
+            }
             connects++;
             this.protocol = protocol;
 
@@ -480,6 +563,7 @@ final class ReaderConnectionTest
     private static final class FakeChannel extends CardChannel
     {
         private int commands;
+        private CardException failure;
         private byte[] version = HEX.parseHex("d5430000040402010011039000");
         private final Card card;
         private final byte[] memory = new byte[520];
@@ -507,9 +591,13 @@ final class ReaderConnectionTest
         }
 
         @Override
-        public ResponseAPDU transmit(final CommandAPDU command)
+        public ResponseAPDU transmit(final CommandAPDU command) throws CardException
         {
             commands++;
+            if (failure != null)
+            {
+                throw failure;
+            }
             if (Arrays.equals(HEX.parseHex("ff00000003d44260"), command.getBytes()))
             {
                 return new ResponseAPDU(version);

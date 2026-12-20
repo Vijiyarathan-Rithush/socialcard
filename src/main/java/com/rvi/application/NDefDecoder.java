@@ -2,24 +2,16 @@ package com.rvi.application;
 
 import com.rvi.domain.NDefContent;
 import com.rvi.domain.NDefMessage;
-import com.rvi.domain.NDefUri;
 import com.rvi.domain.NDefText;
-import com.rvi.domain.NDefContact;
-import com.rvi.domain.NDefWifi;
-import com.rvi.domain.WifiAuthentication;
-import com.rvi.domain.WifiEncryption;
+import com.rvi.domain.NDefUri;
 import com.rvi.domain.exception.NDefMessageException;
 import com.rvi.domain.exception.NDefValueException;
 
 import java.nio.ByteBuffer;
-import java.nio.charset.StandardCharsets;
 import java.nio.charset.CharacterCodingException;
-import java.nio.charset.CodingErrorAction;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Locale;
-import java.util.Map;
 import java.util.Objects;
 
 /**
@@ -27,10 +19,10 @@ import java.util.Objects;
  *
  * Use {@link #decode(NDefMessage)} for all supported values or {@link #decodeURIs(NDefMessage)} for links. Unsupported payload formats may be rejected.
  *
- * <p>Example (with the corresponding SocialCard types imported):
+ * <p>Example with the corresponding types imported
  * <pre>{@code
- * NDefMessage message = new NDefEncoder().encodeURI("https://example.org");
- * List<NDefContent> values = new NDefDecoder().decode(message);
+ * final NDefMessage message = new NDefEncoder().encodeURI("https://example.org");
+ * final List<NDefContent> values = new NDefDecoder().decode(message);
  * }</pre>
  */
 public final class NDefDecoder
@@ -43,11 +35,18 @@ public final class NDefDecoder
             "irdaobex://", "file://", "urn:epc:id:", "urn:epc:tag:", "urn:epc:pat:",
             "urn:epc:raw:", "urn:epc:", "urn:nfc:");
 
+    /** Creates a stateless decoder that can be shared between threads. */
+    public NDefDecoder()
+    {
+    }
+
     /**
      * Decodes supported records in their original order.
      *
      * @param message the validated NDEF message
-     * @return the ordered typed content values
+     * @return an immutable list of the ordered typed content values
+     * @throws NDefMessageException if a payload cannot be decoded
+     * @throws NullPointerException if the message is null
      */
     public List<NDefContent> decode(final NDefMessage message)
     {
@@ -76,18 +75,20 @@ public final class NDefDecoder
                     length = input.getInt();
                 }
                 final byte[] type = new byte[typeLength];
-                final byte[] payload = new byte[length];
                 input.get(type);
+                final boolean uri = (header & 7) == 1 && type[0] == 0x55;
+                if (urisOnly && !uri)
+                {
+                    input.position(input.position() + length);
+                    continue;
+                }
+                final byte[] payload = new byte[length];
                 input.get(payload);
 
-                if ((header & 7) == 1 && type[0] == 0x55)
+                if (uri)
                 {
                     contents.add(new NDefUri(URI_PREFIXES.get(Byte.toUnsignedInt(payload[0]))
                             + new String(payload, 1, payload.length - 1, StandardCharsets.UTF_8)));
-                }
-                else if (urisOnly)
-                {
-                    continue;
                 }
                 else if ((header & 7) == 1 && type[0] == 0x54)
                 {
@@ -96,19 +97,20 @@ public final class NDefDecoder
                             payload.length - 1 - languageLength, StandardCharsets.UTF_8),
                             new String(payload, 1, languageLength, StandardCharsets.US_ASCII)));
                 }
-                else if (new String(type, StandardCharsets.US_ASCII).equals("text/vcard"))
-                {
-                    contents.add(decodeContact(utf8(payload)));
-                }
                 else
                 {
-                    contents.add(decodeWifi(payload));
+                    contents.add(switch (new String(type, StandardCharsets.US_ASCII))
+                    {
+                        case VCardCodec.MIME_TYPE -> VCardCodec.decode(payload);
+                        case WifiCodec.MIME_TYPE -> WifiCodec.decode(payload);
+                        default -> throw new NDefMessageException("Unsupported MIME type");
+                    });
                 }
             }
         }
-        catch (NDefValueException exception)
+        catch (final NDefValueException exception)
         {
-            throw new NDefMessageException("NDEF payload cannot be represented: " + exception.getMessage());
+            throw new NDefMessageException("NDEF payload cannot be represented: " + exception.getMessage(), exception);
         }
         return List.copyOf(contents);
     }
@@ -118,194 +120,24 @@ public final class NDefDecoder
      *
      * @param message the validated NDEF message
      * @return an immutable list of URI strings
+     * @throws NDefMessageException if a URI payload is invalid
+     * @throws NullPointerException if the message is null
      */
     public List<String> decodeURIs(final NDefMessage message)
     {
-        return decode(message, true).stream().filter(NDefUri.class::isInstance)
+        return decode(message, true).stream()
                 .map(NDefUri.class::cast).map(NDefUri::uri).toList();
     }
 
-    private String utf8(final byte[] value)
+    static String utf8(final byte[] value)
     {
         try
         {
-            return StandardCharsets.UTF_8.newDecoder().onMalformedInput(CodingErrorAction.REPORT)
-                    .onUnmappableCharacter(CodingErrorAction.REPORT).decode(ByteBuffer.wrap(value)).toString();
+            return StandardCharsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(value)).toString();
         }
-        catch (CharacterCodingException exception)
+        catch (final CharacterCodingException failure)
         {
-            throw new NDefMessageException("Invalid UTF-8 payload");
+            throw new NDefMessageException("Invalid UTF-8 payload", failure);
         }
-    }
-
-    private NDefContact decodeContact(final String payload)
-    {
-        final String unfolded = payload.replaceAll("\\r?\\n[ \\t]", "");
-        final String[] lines = unfolded.split("\\r?\\n");
-
-        if (lines.length < 4 || !lines[0].equalsIgnoreCase("BEGIN:VCARD")
-                || !lines[1].equalsIgnoreCase("VERSION:4.0")
-                || !lines[lines.length - 1].equalsIgnoreCase("END:VCARD"))
-        {
-            throw new NDefMessageException("Expected BEGIN, VERSION and END in vCard 4.0 order");
-        }
-
-        final Map<String, String> fields = new HashMap<>();
-
-        for (int index = 2; index < lines.length - 1; index++)
-        {
-            final String line = lines[index];
-            final int colon = line.indexOf(':');
-
-            if (colon < 1)
-            {
-                throw new NDefMessageException("Invalid vCard property");
-            }
-            final String key = line.substring(0, colon).toUpperCase(Locale.ROOT);
-            final String value = line.substring(colon + 1);
-
-            if (!List.of("FN", "N", "EMAIL", "TEL;VALUE=TEXT", "URL").contains(key)
-                    || fields.putIfAbsent(key, value) != null)
-            {
-                throw new NDefMessageException("Unsupported or duplicate vCard property: " + key);
-            }
-        }
-
-        if (!fields.containsKey("FN"))
-        {
-            throw new NDefMessageException("Expected a vCard 4.0 with a formatted name");
-        }
-        final List<String> names = splitEscaped(fields.getOrDefault("N", ""));
-
-        if (names.size() != 5 || !names.get(2).isEmpty() || !names.get(3).isEmpty() || !names.get(4).isEmpty())
-        {
-            throw new NDefMessageException("Expected a vCard structured first and last name only");
-        }
-        return new NDefContact(names.get(1), names.get(0), unescape(fields.getOrDefault("EMAIL", "")),
-                unescape(fields.getOrDefault("TEL;VALUE=TEXT", "")), fields.getOrDefault("URL", ""));
-    }
-
-    private List<String> splitEscaped(final String value)
-    {
-        final List<String> parts = new ArrayList<>();
-        final StringBuilder part = new StringBuilder();
-        boolean escaped = false;
-        for (final char character : value.toCharArray())
-        {
-
-            if (!escaped && character == ';')
-            {
-                parts.add(unescape(part.toString()));
-                part.setLength(0);
-                continue;
-            }
-            part.append(character);
-
-            if (escaped) escaped = false;
-            else if (character == '\\') escaped = true;
-        }
-        parts.add(unescape(part.toString()));
-        return parts;
-    }
-
-    private String unescape(final String value)
-    {
-        final StringBuilder output = new StringBuilder();
-        boolean escaped = false;
-        for (final char character : value.toCharArray())
-        {
-
-            if (escaped)
-            {
-
-                if (character != 'n' && character != 'N' && character != '\\' && character != ',' && character != ';')
-                    throw new NDefMessageException("Unsupported vCard escape");
-
-                if (character == 'n' || character == 'N')
-                {
-                    output.append('\n');
-                }
-                else
-                {
-                    output.append(character);
-                }
-                escaped = false;
-            }
-            else if (character == '\\') escaped = true;
-            else output.append(character);
-        }
-
-        if (escaped) throw new NDefMessageException("Incomplete vCard escape");
-        return output.toString();
-    }
-
-    private NDefWifi decodeWifi(final byte[] payload)
-    {
-        final Map<Integer, byte[]> outer = attributes(payload);
-        final byte[] credential = required(outer, 0x100E);
-        final Map<Integer, byte[]> fields = attributes(credential);
-        final int authentication = unsignedShort(required(fields, 0x1003));
-        final int encryption = unsignedShort(required(fields, 0x100F));
-
-        if (!((authentication == 1 && encryption == 1) || (authentication == 0x20 && encryption == 8)))
-            throw new NDefMessageException("Only open or WPA2-Personal/AES Wi-Fi credentials are supported");
-        final WifiAuthentication wifiAuthentication;
-
-        if (authentication == 1)
-        {
-            wifiAuthentication = WifiAuthentication.OPEN;
-        }
-        else
-        {
-            wifiAuthentication = WifiAuthentication.WPA2_PERSONAL;
-        }
-        final WifiEncryption wifiEncryption;
-
-        if (encryption == 1)
-        {
-            wifiEncryption = WifiEncryption.NONE;
-        }
-        else
-        {
-            wifiEncryption = WifiEncryption.AES;
-        }
-        return new NDefWifi(utf8(required(fields, 0x1045)), wifiAuthentication, wifiEncryption,
-                new String(required(fields, 0x1027), StandardCharsets.US_ASCII));
-    }
-
-    private Map<Integer, byte[]> attributes(final byte[] payload)
-    {
-        final ByteBuffer input = ByteBuffer.wrap(payload);
-        final Map<Integer, byte[]> fields = new HashMap<>();
-        while (input.hasRemaining())
-        {
-
-            if (input.remaining() < 4) throw new NDefMessageException("Incomplete Wi-Fi attribute header");
-            final int type = Short.toUnsignedInt(input.getShort());
-            final int length = Short.toUnsignedInt(input.getShort());
-
-            if (length > input.remaining()) throw new NDefMessageException("Wi-Fi attribute exceeds payload");
-            final byte[] value = new byte[length];
-            input.get(value);
-
-            if (fields.putIfAbsent(type, value) != null)
-                throw new NDefMessageException("Duplicate Wi-Fi attribute; multiple credentials are unsupported");
-        }
-        return fields;
-    }
-
-    private byte[] required(final Map<Integer, byte[]> fields, final int key)
-    {
-        final byte[] value = fields.get(key);
-
-        if (value == null) throw new NDefMessageException("Missing Wi-Fi attribute: " + Integer.toHexString(key));
-        return value;
-    }
-
-    private int unsignedShort(final byte[] value)
-    {
-
-        if (value.length != 2) throw new NDefMessageException("Expected a two-byte Wi-Fi attribute");
-        return Short.toUnsignedInt(ByteBuffer.wrap(value).getShort());
     }
 }

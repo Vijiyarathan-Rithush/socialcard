@@ -1,20 +1,18 @@
 package com.rvi.application;
 
-
 import com.rvi.domain.NDefMessage;
 import com.rvi.service.IReaderService;
 import com.rvi.service.ReaderService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import javax.smartcardio.CardTerminal;
 import java.util.Objects;
-
+import javax.smartcardio.CardTerminal;
 
 /**
  * A listener that writes a supplied NDEF message when a card is inserted.
  *
- * Use with {@link ReaderMonitor} for automatic writes. Each insertion can replace existing content on the selected card. Errors are logged through SLF4J.
+ * Use with {@link ReaderMonitor} for automatic writes. Each insertion can replace existing content or initialize a factory-blank Classic 1K. Errors are logged through SLF4J.
  */
 public final class ReaderListener implements IReaderListener
 {
@@ -26,7 +24,7 @@ public final class ReaderListener implements IReaderListener
      *
      * @param message the validated NDEF message
      */
-    public ReaderListener(NDefMessage message)
+    public ReaderListener(final NDefMessage message)
     {
         this.message = Objects.requireNonNull(message, "NDEF message must not be null");
     }
@@ -45,7 +43,7 @@ public final class ReaderListener implements IReaderListener
             service.write(message);
             LOGGER.info("Card written and verified");
         }
-        catch (RuntimeException exception)
+        catch (final RuntimeException exception)
         {
             onError(exception);
         }

@@ -19,7 +19,7 @@ final class ClassicInitializationTest
         final ClassicTestTerminal card = ClassicTestTerminal.factoryBlank();
         final byte[] manufacturer = card.blocks[0].clone();
         Arrays.fill(card.blocks[4], (byte) 0xff);
-        try (var reader = ReaderService.createForTerminal(card))
+        try (final var reader = ReaderService.createForTerminal(card))
         {
             reader.connect();
             reader.initializeBlankClassic(reader.encodeURI(URL));
@@ -28,7 +28,7 @@ final class ClassicInitializationTest
         assertArrayEquals(manufacturer, card.blocks[0]);
         assertEquals("a0a1a2a3a4a5787788c1ffffffffffff", ClassicTestTerminal.HEX.formatHex(card.blocks[3]));
         assertEquals("d3f7d3f7d3f77f078840ffffffffffff", ClassicTestTerminal.HEX.formatHex(card.blocks[63]));
-        try (var reader = ReaderService.createForTerminal(card))
+        try (final var reader = ReaderService.createForTerminal(card))
         {
             reader.connect();
             reader.writeURI("https://example.org");
@@ -46,7 +46,7 @@ final class ClassicInitializationTest
         {
             final ClassicTestTerminal card = ClassicTestTerminal.factoryBlank();
             card.blocks[index][6] ^= 1;
-            try (var reader = ReaderService.createForTerminal(card))
+            try (final var reader = ReaderService.createForTerminal(card))
             {
                 reader.connect();
                 assertThrows(ReaderServiceException.class, () -> reader.initializeBlankClassic(reader.encodeURI(URL)));
@@ -59,7 +59,7 @@ final class ClassicInitializationTest
     void ordinaryWriteOnBlankCardInitializesIt()
     {
         final ClassicTestTerminal card = ClassicTestTerminal.factoryBlank();
-        try (var reader = ReaderService.createForTerminal(card))
+        try (final var reader = ReaderService.createForTerminal(card))
         {
             reader.connect();
             reader.writeURI(URL);
@@ -72,7 +72,7 @@ final class ClassicInitializationTest
     void readOnBlankCardNeverInitializesIt()
     {
         final ClassicTestTerminal card = ClassicTestTerminal.factoryBlank();
-        try (var reader = ReaderService.createForTerminal(card))
+        try (final var reader = ReaderService.createForTerminal(card))
         {
             reader.connect();
             assertThrows(ReaderServiceException.class, reader::read);
@@ -85,7 +85,7 @@ final class ClassicInitializationTest
     {
         final ClassicTestTerminal card = ClassicTestTerminal.factoryBlank();
         card.blocks[3][0] ^= 1;
-        try (var reader = ReaderService.createForTerminal(card))
+        try (final var reader = ReaderService.createForTerminal(card))
         {
             reader.connect();
             assertThrows(ReaderServiceException.class, () -> reader.initializeBlankClassic(reader.encodeURI(URL)));
@@ -109,7 +109,7 @@ final class ClassicInitializationTest
                 return ClassicTestTerminal.Fault.NONE;
             }
         };
-        try (var reader = ReaderService.createForTerminal(card))
+        try (final var reader = ReaderService.createForTerminal(card))
         {
             reader.connect();
             assertThrows(ReaderServiceException.class, () -> reader.writeURI(URL));
@@ -123,7 +123,7 @@ final class ClassicInitializationTest
     void sizeIsCheckedBeforeWritingAndAnExactFitCanBeReadBack()
     {
         final ClassicTestTerminal card = ClassicTestTerminal.factoryBlank();
-        try (var reader = ReaderService.createForTerminal(card))
+        try (final var reader = ReaderService.createForTerminal(card))
         {
             reader.connect();
             final String prefix = "https://example.com/" + "x".repeat(300);
@@ -133,6 +133,62 @@ final class ClassicInitializationTest
             final NDefMessage message = reader.encodeURI(exact);
             reader.initializeBlankClassic(message);
             assertEquals(message, reader.read());
+        }
+    }
+
+    @Test
+    void ordinaryWriteRejectsNonBlankLastBlockBeforeChangingAnySector()
+    {
+        final ClassicTestTerminal card = ClassicTestTerminal.factoryBlank();
+        card.blocks[62][15] = 1;
+        final byte[][] before = card.snapshot();
+        try (final var reader = ReaderService.createForTerminal(card))
+        {
+            reader.connect();
+            assertThrows(ReaderServiceException.class, () -> reader.writeURI(URL));
+        }
+        assertEquals(0, card.attemptedWrites());
+        assertTrue(Arrays.deepEquals(before, card.blocks));
+        assertEquals(card.beginCount, card.endCount);
+    }
+
+    @Test
+    void stopsAfterEachLostInitializationAcknowledgementIncludingDirectoryPublication()
+    {
+        final ClassicTestTerminal reference = ClassicTestTerminal.factoryBlank();
+        try (final var service = ReaderService.createForTerminal(reference))
+        {
+            service.connect();
+            service.writeURI(URL);
+        }
+
+        for (int index = 0; index < reference.commands.size(); index++)
+        {
+            if (reference.commands.get(index).getINS() != 0xD6)
+            {
+                continue;
+            }
+            final int stop = index + 1;
+            final ClassicTestTerminal card = ClassicTestTerminal.factoryBlank();
+            final byte[] manufacturer = card.blocks[0].clone();
+            card.inject = (number, command) ->
+            {
+                if (number == stop)
+                {
+                    return ClassicTestTerminal.Fault.LOSE_ACK;
+                }
+                return ClassicTestTerminal.Fault.NONE;
+            };
+            try (final var service = ReaderService.createForTerminal(card))
+            {
+                service.connect();
+                assertThrows(ReaderServiceException.class, () -> service.writeURI(URL));
+                assertThrows(ReaderServiceException.class, service::read);
+            }
+            assertEquals(reference.commands.subList(0, stop), card.commands);
+            assertArrayEquals(manufacturer, card.blocks[0]);
+            assertEquals(List.of(true), card.disconnects);
+            assertEquals(1, card.endCount);
         }
     }
 
@@ -151,7 +207,7 @@ final class ClassicInitializationTest
                 return ClassicTestTerminal.Fault.NONE;
             }
         };
-        try (var reader = ReaderService.createForTerminal(card))
+        try (final var reader = ReaderService.createForTerminal(card))
         {
             reader.connect();
             assertThrows(ReaderServiceException.class, () -> reader.initializeBlankClassic(reader.encodeURI(URL)));

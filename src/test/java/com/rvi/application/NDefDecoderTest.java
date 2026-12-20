@@ -2,7 +2,10 @@ package com.rvi.application;
 
 import com.rvi.domain.*;
 import com.rvi.domain.exception.NDefMessageException;
+import com.rvi.domain.exception.NDefValueException;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
@@ -88,6 +91,61 @@ class NDefDecoderTest
         assertThrows(NullPointerException.class, () -> decoder.decode(null));
         assertThrows(NDefMessageException.class, () -> decoder.decode(mime("text/vcard", new byte[] {(byte) 0xFF})));
         assertTrue(decoder.decodeURIs(mime("text/vcard", new byte[] {(byte) 0xFF})).isEmpty());
+    }
+
+    @Test
+    void rejectsUnpairedSurrogatesBeforeUriConversion()
+    {
+        final String invalid = "https://example.org/" + (char) 0xD800;
+        assertThrows(NDefValueException.class, () -> new NDefUri(invalid));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"", "   ", "A\\q", "A\\", "A\rB"})
+    void rejectsMalformedFormattedNames(final String formatted)
+    {
+        final String card = "BEGIN:VCARD\r\nVERSION:4.0\r\nFN:" + formatted
+                + "\r\nN:Last;First;;;\r\nEND:VCARD\r\n";
+        final NDefMessage input = mime("text/vcard", card.getBytes(StandardCharsets.UTF_8));
+        assertThrows(NDefMessageException.class, () -> decoder.decode(input));
+    }
+
+    @Test
+    void retainsTheCauseOfAnInvalidUriPayload()
+    {
+        final NDefMessage invalid = new NDefMessage(new byte[] {(byte) 0xD1, 1, 2, 'U', 0, 'x'});
+        final NDefMessageException failure = assertThrows(NDefMessageException.class, () -> decoder.decode(invalid));
+        assertInstanceOf(NDefValueException.class, failure.getCause());
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {0x104A, 0x1026, 0x1020})
+    void rejectsBadLengthsOfKnownWifiAttributes(final int type)
+    {
+        final NDefWifi guest = new NDefWifi("Guest", WifiAuthentication.OPEN, WifiEncryption.NONE, "");
+        final byte[] bytes = encoder.encode(List.of(guest)).data();
+        final int start = 3 + Byte.toUnsignedInt(bytes[1]);
+        final ByteBuffer data = ByteBuffer.wrap(bytes);
+        for (int index = start; index <= bytes.length - 4; index++)
+        {
+            if (Short.toUnsignedInt(data.getShort(index)) == type)
+            {
+                final int length = Short.toUnsignedInt(data.getShort(index + 2));
+                final byte[] shorter = new byte[bytes.length - 1];
+                System.arraycopy(bytes, 0, shorter, 0, index + 4);
+                System.arraycopy(bytes, index + 5, shorter, index + 4, bytes.length - index - 5);
+                shorter[2]--;
+                shorter[index + 3] = (byte) (length - 1);
+                if (type != 0x104A)
+                {
+                    shorter[start + 8]--;
+                }
+                final NDefMessage invalid = new NDefMessage(shorter);
+                assertThrows(NDefMessageException.class, () -> decoder.decode(invalid));
+                return;
+            }
+        }
+        fail("Missing attribute in test fixture");
     }
 
     private NDefMessage mime(final String type, final byte[] payload)

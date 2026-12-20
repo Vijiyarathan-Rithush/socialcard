@@ -7,12 +7,15 @@ package com.rvi.application.exception;
  */
 public class ReaderServiceException extends RuntimeException
 {
+    @java.io.Serial
+    private static final long serialVersionUID = 7466127663577506909L;
+
     /**
      * Creates an exception describing the failure.
      *
-     * @param message the validated NDEF message
+     * @param message the reason for the failure
      */
-    public ReaderServiceException(String message)
+    public ReaderServiceException(final String message)
     {
         super(message);
     }
@@ -20,7 +23,7 @@ public class ReaderServiceException extends RuntimeException
     /**
      * Creates an exception describing the failure.
      *
-     * @param message the validated NDEF message
+     * @param message the reason for the failure
      * @param cause the underlying failure
      */
     public ReaderServiceException(final String message, final Throwable cause)

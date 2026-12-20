@@ -7,12 +7,15 @@ package com.rvi.application.exception;
  */
 public class NDefEncodingException extends RuntimeException
 {
+    @java.io.Serial
+    private static final long serialVersionUID = -2640300906580223238L;
+
     /**
      * Creates an exception describing the failure.
      *
-     * @param message the validated NDEF message
+     * @param message the reason for the failure
      */
-    public NDefEncodingException(String message)
+    public NDefEncodingException(final String message)
     {
         super(message);
     }
@@ -20,7 +23,7 @@ public class NDefEncodingException extends RuntimeException
     /**
      * Creates an exception describing the failure.
      *
-     * @param message the validated NDEF message
+     * @param message the reason for the failure
      * @param cause the underlying failure
      */
     public NDefEncodingException(final String message, final Throwable cause)

@@ -4,13 +4,13 @@ import com.rvi.application.exception.CardCapacityException;
 import com.rvi.application.exception.ReaderServiceException;
 import com.rvi.domain.NDefMessage;
 
+import java.util.Arrays;
+import java.util.HexFormat;
 import javax.smartcardio.Card;
 import javax.smartcardio.CardChannel;
 import javax.smartcardio.CardException;
 import javax.smartcardio.CommandAPDU;
 import javax.smartcardio.ResponseAPDU;
-import java.util.Arrays;
-import java.util.HexFormat;
 
 /** NXP AN1304 mapping for Classic 1K cards, over ACR122U storage commands. */
 final class MifareClassicRepository implements IReaderRepository
@@ -59,7 +59,6 @@ final class MifareClassicRepository implements IReaderRepository
     @Override
     public synchronized void write(final NDefMessage message) throws CardException
     {
-
         if (message == null)
         {
             throw new ReaderServiceException("NDEF message is missing");
@@ -70,7 +69,6 @@ final class MifareClassicRepository implements IReaderRepository
             final ResponseAPDU directoryAuthentication = send(
                     authenticationCommand(DIRECTORY_AUTHENTICATION_BLOCK),
                     "authenticate sector 0");
-            final Snapshot before;
 
             if (isAuthenticationFailure(directoryAuthentication))
             {
@@ -78,7 +76,7 @@ final class MifareClassicRepository implements IReaderRepository
                 return null;
             }
             requireSuccess(directoryAuthentication, NO_DATA_BYTES, "authenticate sector 0");
-            before = inspectAuthenticatedDirectory(true);
+            final Snapshot before = inspectAuthenticatedDirectory(true);
             ClassicTlv.write(before.memory(), message, (logical, data) ->
             {
                 final int physical = before.layout().block(logical);
@@ -121,7 +119,7 @@ final class MifareClassicRepository implements IReaderRepository
         {
             original = inspectFactoryCard();
         }
-        catch (CardException failure)
+        catch (final CardException failure)
         {
             throw new CardException("Factory-card check failed before any block was written", failure);
         }
@@ -228,11 +226,11 @@ final class MifareClassicRepository implements IReaderRepository
 
     private <T> T exclusively(final Operation<T> operation) throws CardException
     {
-        try (final ExclusiveAccess ignored = acquire())
+        try (final ExclusiveAccess _ = acquire())
         {
             return operation.perform();
         }
-        catch (RuntimeException validationFailure)
+        catch (final RuntimeException validationFailure)
         {
             // A failed endExclusive can be suppressed by an earlier format/permission exception.
 
@@ -252,12 +250,12 @@ final class MifareClassicRepository implements IReaderRepository
 
             if (before.layout().firstSector() != after.layout().firstSector()
                     || !Arrays.equals(before.memory(), after.memory())
-                    || !Arrays.equals(message.data(), ClassicTlv.read(after.memory()).data()))
+                    || !message.equals(ClassicTlv.read(after.memory())))
             {
                 throw failed("Classic read-back verification failed; inspect the card before writing again");
             }
         }
-        catch (RuntimeException exception)
+        catch (final RuntimeException exception)
         {
             invalidated = true;
             throw new CardException("Invalid Classic mapping or message during read-back verification", exception);
@@ -320,8 +318,7 @@ final class MifareClassicRepository implements IReaderRepository
 
     private byte[] readBlock(final int block) throws CardException
     {
-        return exchange(new CommandAPDU(ACS_CLASS, READ_BINARY_INSTRUCTION, NO_DATA_BYTES, block, BLOCK_BYTES),
-                BLOCK_BYTES, "read block " + block);
+        return exchange(new CommandAPDU(ACS_CLASS, READ_BINARY_INSTRUCTION, NO_DATA_BYTES, block, BLOCK_BYTES), BLOCK_BYTES, "read block " + block);
     }
 
     private byte[] exchange(final CommandAPDU command, final int length, final String operation) throws CardException
@@ -337,7 +334,7 @@ final class MifareClassicRepository implements IReaderRepository
         {
             return channel.transmit(command);
         }
-        catch (CardException | IllegalStateException exception)
+        catch (final CardException | IllegalStateException exception)
         {
             invalidated = true;
             throw new CardException("Classic communication failed during " + operation, exception);
@@ -346,7 +343,6 @@ final class MifareClassicRepository implements IReaderRepository
 
     private void requireSuccess(final ResponseAPDU response, final int length, final String operation) throws CardException
     {
-
         if (response.getSW() != SUCCESS_STATUS || response.getNr() != length)
         {
             throw failed("Classic %s failed (SW %04X, %d data bytes)".formatted(operation, response.getSW(), response.getNr()));
@@ -361,7 +357,6 @@ final class MifareClassicRepository implements IReaderRepository
 
     private ExclusiveAccess acquire() throws CardException
     {
-
         if (invalidated)
         {
             throw new CardException("Reconnect and inspect the Classic card before another operation");
@@ -371,7 +366,7 @@ final class MifareClassicRepository implements IReaderRepository
             card.beginExclusive();
             return new ExclusiveAccess();
         }
-        catch (CardException | IllegalStateException exception)
+        catch (final CardException | IllegalStateException exception)
         {
             invalidated = true;
             throw new CardException("Could not acquire exclusive card access", exception);
@@ -387,7 +382,7 @@ final class MifareClassicRepository implements IReaderRepository
             {
                 card.endExclusive();
             }
-            catch (CardException | IllegalStateException exception)
+            catch (final CardException | IllegalStateException exception)
             {
                 invalidated = true;
                 throw new CardException("Could not release exclusive card access", exception);

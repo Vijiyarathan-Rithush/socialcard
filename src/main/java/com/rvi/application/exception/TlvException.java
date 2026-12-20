@@ -7,10 +7,13 @@ package com.rvi.application.exception;
  */
 public final class TlvException extends RuntimeException
 {
+    @java.io.Serial
+    private static final long serialVersionUID = 7090214459870704292L;
+
     /**
      * Creates an exception describing the failure.
      *
-     * @param message the validated NDEF message
+     * @param message the reason for the failure
      */
     public TlvException(final String message)
     {

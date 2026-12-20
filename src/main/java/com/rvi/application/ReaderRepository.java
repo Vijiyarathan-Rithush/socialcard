@@ -1,26 +1,26 @@
 package com.rvi.application;
 
-import com.rvi.domain.NDefMessage;
 import com.rvi.application.exception.CardCapacityException;
+import com.rvi.application.exception.CardCommunicationException;
 import com.rvi.application.exception.ReaderServiceException;
 import com.rvi.application.exception.TlvException;
+import com.rvi.domain.NDefMessage;
 
+import java.io.ByteArrayOutputStream;
+import java.util.Arrays;
 import javax.smartcardio.CardChannel;
 import javax.smartcardio.CardException;
 import javax.smartcardio.CommandAPDU;
 import javax.smartcardio.ResponseAPDU;
-import java.io.ByteArrayOutputStream;
-import java.util.Arrays;
 
 /**
  * Reads and writes the supported NTAG215 layout through a supplied card channel.
  *
+ * Access through a single instance is serialized. Do not share its channel during an operation.
  * The caller owns the channel and its connection. For automatic profile selection and connection cleanup, use {@link com.rvi.service.ReaderService} instead.
  */
 public final class ReaderRepository implements IReaderRepository
 {
-
-
     private static final int NDEF_TLV = 0x03;
     private static final int TERMINATOR = 0xFE;
 
@@ -49,7 +49,6 @@ public final class ReaderRepository implements IReaderRepository
      */
     public ReaderRepository(final CardChannel cardChannel)
     {
-
         if (cardChannel == null)
         {
             throw new ReaderServiceException("Card channel is missing");
@@ -58,15 +57,14 @@ public final class ReaderRepository implements IReaderRepository
         this.cardChannel = cardChannel;
     }
 
-
-
     /**
      * Reads and validates the NDEF message from the connected card.
      *
      * @return the validated message
+     * @throws CardCommunicationException if a command fails or its response is invalid
      */
     @Override
-    public NDefMessage read() throws CardException
+    public synchronized NDefMessage read() throws CardException
     {
         final int capacity = readNdefCapacity(false);
         final byte[] firstPage = readPage(FIRST_USER_PAGE);
@@ -88,12 +86,12 @@ public final class ReaderRepository implements IReaderRepository
      * Replaces the mapped NDEF message and verifies it by reading it back. An interrupted write can leave changed bytes. Reconnect and inspect the card before retrying.
      *
      * @param message the validated NDEF message
-     * @throws com.rvi.application.exception.ReaderServiceException if the operation cannot be completed
+     * @throws CardCommunicationException if a command fails or verification is inconclusive
+     * @throws CardCapacityException if the padded TLV does not fit
      */
     @Override
-    public void write(final NDefMessage message) throws CardException
+    public synchronized void write(final NDefMessage message) throws CardException
     {
-
         if (message == null)
         {
             throw new ReaderServiceException("NDEF message is missing");
@@ -118,15 +116,29 @@ public final class ReaderRepository implements IReaderRepository
 
             if (offset >= paddedLength && !Arrays.equals(pageData, readPage(page)))
             {
-                throw new ReaderServiceException("Could not clear previous NDEF data on page " + page);
+                throw new CardCommunicationException("Could not clear previous NDEF data on page " + page, null);
             }
         }
 
         writePage(FIRST_USER_PAGE, Arrays.copyOfRange(padded, 0, PAGE_SIZE_BYTES));
 
-        if (!Arrays.equals(message.data(), read().data()))
+        final NDefMessage verified;
+        try
         {
-            throw new ReaderServiceException("Verification failed");
+            verified = read();
+        }
+        catch (final CardCommunicationException failure)
+        {
+            throw failure;
+        }
+        catch (final RuntimeException failure)
+        {
+            throw new CardCommunicationException("Invalid NTAG215 data during verification", failure);
+        }
+
+        if (!message.equals(verified))
+        {
+            throw new CardCommunicationException("Verification failed", null);
         }
     }
 
@@ -172,13 +184,7 @@ public final class ReaderRepository implements IReaderRepository
     private int readNdefCapacity(final boolean writing)
     {
         final CommandAPDU command = new CommandAPDU(APDU_CLASS, READ_BINARY_INSTRUCTION, APDU_PARAMETER_ONE, 3, PAGE_SIZE_BYTES);
-        final ResponseAPDU response = transmit(command);
-        final byte[] data = response.getData();
-
-        if (response.getSW() != SUCCESS_STATUS || data.length != PAGE_SIZE_BYTES)
-        {
-            throw new ReaderServiceException("Reading the capability container failed");
-        }
+        final byte[] data = exchange(command, PAGE_SIZE_BYTES);
 
         final int magic = Byte.toUnsignedInt(data[0]);
         final int version = Byte.toUnsignedInt(data[1]);
@@ -220,61 +226,46 @@ public final class ReaderRepository implements IReaderRepository
         return paddedLength;
     }
 
-    private ResponseAPDU transmit(final CommandAPDU command)
+    private byte[] exchange(final CommandAPDU command, final int expectedLength)
     {
+        final ResponseAPDU response;
         try
         {
-            return cardChannel.transmit(command);
+            response = cardChannel.transmit(command);
         }
-        catch (CardException | IllegalStateException exception)
+        catch (final CardException | IllegalStateException exception)
         {
-            throw new ReaderServiceException("Communication with the NFC reader failed", exception);
+            throw new CardCommunicationException("Communication with the NFC reader failed", exception);
         }
+
+        if (response.getSW() != SUCCESS_STATUS || response.getNr() != expectedLength)
+        {
+            throw new CardCommunicationException(
+                    "NTAG215 instruction %02X on page %d failed (SW %04X, %d data bytes)"
+                            .formatted(command.getINS(), command.getP2(), response.getSW(), response.getNr()), null);
+        }
+        return response.getData();
     }
 
-    private byte[] readPage(final int page) throws CardException
+    private byte[] readPage(final int page)
     {
         validatePage(page);
-
-        final CommandAPDU command = new CommandAPDU(APDU_CLASS, READ_BINARY_INSTRUCTION, APDU_PARAMETER_ONE, page, PAGE_SIZE_BYTES);
-        final ResponseAPDU response = transmit(command);
-
-        if (response.getSW() != SUCCESS_STATUS)
-        {
-            throw new ReaderServiceException("Reading page %d failed: %04X".formatted(page, response.getSW()));
-        }
-
-        final byte[] data = response.getData();
-
-        if (data.length != PAGE_SIZE_BYTES)
-        {
-            throw new ReaderServiceException("Expected " + PAGE_SIZE_BYTES + " bytes");
-        }
-
-        return data;
+        return exchange(new CommandAPDU(APDU_CLASS, READ_BINARY_INSTRUCTION, APDU_PARAMETER_ONE, page, PAGE_SIZE_BYTES),
+                PAGE_SIZE_BYTES);
     }
 
-    private void writePage(final int page, final byte[] data) throws CardException
+    private void writePage(final int page, final byte[] data)
     {
         validatePage(page);
-
         if (data == null || data.length != PAGE_SIZE_BYTES)
         {
             throw new ReaderServiceException("Expected " + PAGE_SIZE_BYTES + " bytes");
         }
-
-        final CommandAPDU command = new CommandAPDU(APDU_CLASS, UPDATE_BINARY_INSTRUCTION, APDU_PARAMETER_ONE, page, data);
-        final ResponseAPDU response = transmit(command);
-
-        if (response.getSW() != SUCCESS_STATUS)
-        {
-            throw new ReaderServiceException("Writing page %d failed: %04X".formatted(page, response.getSW()));
-        }
+        exchange(new CommandAPDU(APDU_CLASS, UPDATE_BINARY_INSTRUCTION, APDU_PARAMETER_ONE, page, data), 0);
     }
 
     private static void validatePage(final int page)
     {
-
         if (page < FIRST_USER_PAGE || page > LAST_USER_PAGE)
         {
             throw new ReaderServiceException("NTAG215 user pages range from " + FIRST_USER_PAGE + " to " + LAST_USER_PAGE);

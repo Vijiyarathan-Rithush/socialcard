@@ -7,7 +7,6 @@ import com.rvi.domain.NDefMessage;
 import com.rvi.domain.NDefText;
 import com.rvi.domain.NDefUri;
 import com.rvi.domain.NDefWifi;
-import com.rvi.domain.WifiAuthentication;
 import com.rvi.domain.exception.NDefValueException;
 
 import java.io.ByteArrayOutputStream;
@@ -21,9 +20,9 @@ import java.util.List;
  *
  * Record order follows the input list. Use {@link com.rvi.application.TlvEncoder} when a tag-memory wrapper is needed.
  *
- * <p>Example (with the corresponding SocialCard types imported):
+ * <p>Example with the corresponding types imported
  * <pre>{@code
- * NDefMessage message = new NDefEncoder().encodeURIs(
+ * final NDefMessage message = new NDefEncoder().encodeURIs(
  *         List.of("https://example.org", "tel:+41791234567"));
  * }</pre>
  */
@@ -34,15 +33,20 @@ public final class NDefEncoder
     private static final int MESSAGE_BEGIN_MASK = 0x80;
     private static final int MESSAGE_END_MASK = 0x40;
 
+    /** Creates a stateless encoder that can be shared between threads. */
+    public NDefEncoder()
+    {
+    }
+
     /**
      * Encodes one absolute URI without accessing a reader.
      *
      * @param url the absolute URI to encode
      * @return the encoded NDEF message
+     * @throws NDefEncodingException if input is missing or invalid
      */
     public NDefMessage encodeURI(final String url)
     {
-
         if (url == null)
         {
             throw new NDefEncodingException("URL is null");
@@ -56,10 +60,10 @@ public final class NDefEncoder
      *
      * @param urls the nonempty list of absolute URIs
      * @return the encoded NDEF message
+     * @throws NDefEncodingException if input is missing or invalid
      */
     public NDefMessage encodeURIs(final List<String> urls)
     {
-
         if (urls == null || urls.isEmpty())
         {
             throw new NDefEncodingException("URLs are missing");
@@ -69,7 +73,6 @@ public final class NDefEncoder
 
         for (final String url : urls)
         {
-
             if (url == null || url.isBlank())
             {
                 throw new NDefEncodingException("URL is null or blank");
@@ -81,7 +84,7 @@ public final class NDefEncoder
 
                 contents.add(value);
             }
-            catch (NDefValueException exception)
+            catch (final NDefValueException exception)
             {
                 throw new NDefEncodingException("Invalid URI: " + exception.getMessage(), exception);
             }
@@ -95,10 +98,10 @@ public final class NDefEncoder
      *
      * @param contents the ordered, nonempty content values
      * @return the encoded NDEF message
+     * @throws NDefEncodingException if input is missing or invalid
      */
     public NDefMessage encode(final List<NDefContent> contents)
     {
-
         if (contents == null || contents.isEmpty())
         {
             throw new NDefEncodingException("NDEF contents are missing");
@@ -106,10 +109,9 @@ public final class NDefEncoder
 
         final ByteArrayOutputStream output = new ByteArrayOutputStream();
 
-        for (int index = 0; index < contents.size(); index++)
+        int index = 0;
+        for (final NDefContent content : contents)
         {
-            final NDefContent content = contents.get(index);
-
             if (content == null)
             {
                 throw new NDefEncodingException("NDEF content is missing");
@@ -119,8 +121,10 @@ public final class NDefEncoder
             {
                 case NDefUri uri -> encodeUri(uri);
                 case NDefText text -> encodeText(text);
-                case NDefContact contact -> encodeContact(contact);
-                case NDefWifi wifi -> encodeWifi(wifi);
+                case NDefContact contact -> new EncodedValue(0x02, VCardCodec.MIME_TYPE.getBytes(StandardCharsets.US_ASCII),
+                        VCardCodec.encode(contact));
+                case NDefWifi wifi -> new EncodedValue(0x02, WifiCodec.MIME_TYPE.getBytes(StandardCharsets.US_ASCII),
+                        WifiCodec.encode(wifi));
             };
 
             final boolean shortPayload = value.payload().length <= MAX_SHORT_PAYLOAD_LENGTH;
@@ -155,6 +159,7 @@ public final class NDefEncoder
 
             output.writeBytes(value.type());
             output.writeBytes(value.payload());
+            index++;
         }
 
         return new NDefMessage(output.toByteArray());
@@ -198,99 +203,6 @@ public final class NDefEncoder
         payload.writeBytes(value.text().getBytes(StandardCharsets.UTF_8));
 
         return new EncodedValue(0x01, new byte[] {0x54}, payload.toByteArray());
-    }
-
-    private EncodedValue encodeContact(final NDefContact value)
-    {
-        final StringBuilder text = new StringBuilder();
-        appendLine(text, "BEGIN:VCARD");
-        appendLine(text, "VERSION:4.0");
-        appendLine(text, "FN:" + escape(value.firstName() + " " + value.lastName()).strip());
-        appendLine(text, "N:" + escapeComponent(value.lastName()) + ";" + escapeComponent(value.firstName()) + ";;;");
-
-        if (!value.email().isEmpty())
-        {
-            appendLine(text, "EMAIL:" + escape(value.email()));
-        }
-
-        if (!value.phone().isEmpty())
-        {
-            appendLine(text, "TEL;VALUE=text:" + escape(value.phone()));
-        }
-
-        if (!value.website().isEmpty())
-        {
-            appendLine(text, "URL:" + value.website());
-        }
-
-        appendLine(text, "END:VCARD");
-
-        return new EncodedValue(0x02, "text/vcard".getBytes(StandardCharsets.US_ASCII), text.toString().getBytes(StandardCharsets.UTF_8));
-    }
-
-    private String escape(final String value)
-    {
-        return value.replace("\\", "\\\\").replace("\r\n", "\n").replace("\r", "\n").replace("\n", "\\n").replace(",", "\\,");
-    }
-
-    private String escapeComponent(final String value)
-    {
-        return escape(value).replace(";", "\\;");
-    }
-
-    private void appendLine(final StringBuilder output, final String line)
-    {
-        int octets = 0;
-
-        for (final int codePoint : line.codePoints().toArray())
-        {
-            final String character = new String(Character.toChars(codePoint));
-            final int bytes = character.getBytes(StandardCharsets.UTF_8).length;
-
-            if (octets + bytes > 75)
-            {
-                output.append("\r\n ");
-                octets = 1;
-            }
-
-            output.append(character);
-            octets += bytes;
-        }
-
-        output.append("\r\n");
-    }
-
-    private EncodedValue encodeWifi(final NDefWifi value)
-    {
-        final ByteArrayOutputStream credential = new ByteArrayOutputStream();
-        attribute(credential, 0x1026, new byte[] {1});
-        attribute(credential, 0x1045, value.ssid().getBytes(StandardCharsets.UTF_8));
-
-        if (value.authentication() == WifiAuthentication.OPEN)
-        {
-            attribute(credential, 0x1003, new byte[] {0, 1});
-            attribute(credential, 0x100F, new byte[] {0, 1});
-        }
-        else
-        {
-            attribute(credential, 0x1003, new byte[] {0, 0x20});
-            attribute(credential, 0x100F, new byte[] {0, 8});
-        }
-
-        attribute(credential, 0x1027, value.password().getBytes(StandardCharsets.US_ASCII));
-        attribute(credential, 0x1020, new byte[] {(byte) 0xFF, (byte) 0xFF, (byte) 0xFF, (byte) 0xFF, (byte) 0xFF, (byte) 0xFF});
-
-        final ByteArrayOutputStream payload = new ByteArrayOutputStream();
-        attribute(payload, 0x104A, new byte[] {0x10});
-        attribute(payload, 0x100E, credential.toByteArray());
-
-        return new EncodedValue(0x02, "application/vnd.wfa.wsc".getBytes(StandardCharsets.US_ASCII), payload.toByteArray());
-    }
-
-    private void attribute(final ByteArrayOutputStream output, final int type, final byte[] data)
-    {
-        output.writeBytes(ByteBuffer.allocate(4).putShort((short) type).putShort((short) data.length).array());
-        output.writeBytes(data);
     }
 
     private record EncodedValue(int typeNameFormat, byte[] type, byte[] payload)

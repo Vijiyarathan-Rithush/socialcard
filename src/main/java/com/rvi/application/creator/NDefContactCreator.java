@@ -7,9 +7,9 @@ import com.rvi.domain.NDefContact;
  *
  * Provide at least a first or last name. Optional fields are validated when the contact is built.
  *
- * <p>Example (with the corresponding SocialCard types imported):
+ * <p>Example with the corresponding types imported
  * <pre>{@code
- * NDefContact contact = new NDefContactCreator()
+ * final NDefContact contact = new NDefContactCreator()
  *         .firstName("Alex").email("alex@example.org").build();
  * }</pre>
  */
@@ -20,6 +20,11 @@ public final class NDefContactCreator
     private String email;
     private String phone;
     private String website;
+
+    /** Starts an empty contact. Set at least one name before calling {@link #build()}. */
+    public NDefContactCreator()
+    {
+    }
 
     /**
      * Sets the optional first name.
@@ -85,6 +90,7 @@ public final class NDefContactCreator
      * Validates the collected values and creates an immutable result without accessing hardware.
      *
      * @return the validated value
+     * @throws com.rvi.domain.exception.NDefValueException if the collected fields are invalid
      */
     public NDefContact build()
     {

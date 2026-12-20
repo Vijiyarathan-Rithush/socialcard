@@ -5,7 +5,7 @@ import com.rvi.domain.exception.NDefValueException;
 import java.nio.charset.StandardCharsets;
 
 /**
- * Creates an exception describing the failure.
+ * A vCard 4.0 contact with a first or last name. Missing optional fields become empty strings.
  *
  * @param firstName the optional first name
  * @param lastName the optional last name
@@ -15,6 +15,11 @@ import java.nio.charset.StandardCharsets;
  */
 public record NDefContact(String firstName, String lastName, String email, String phone, String website) implements NDefContent
 {
+    /**
+     * Validates the supplied fields.
+     *
+     * @throws NDefValueException if both names are blank or a field is malformed
+     */
     public NDefContact
     {
         firstName = optional(firstName).replace("\r\n", "\n").replace('\r', '\n');
@@ -51,7 +56,6 @@ public record NDefContact(String firstName, String lastName, String email, Strin
 
     private static String optional(final String value)
     {
-
         if (value == null)
         {
             return "";

@@ -1,31 +1,29 @@
 package com.rvi.application;
 
-import com.rvi.application.ReaderRepository;
-import com.rvi.application.creator.NDefWifiCreator;
 import com.rvi.application.creator.NDefContactCreator;
+import com.rvi.application.creator.NDefMessageCreator;
 import com.rvi.application.creator.NDefTextCreator;
 import com.rvi.application.creator.NDefUriCreator;
-import com.rvi.application.creator.NDefMessageCreator;
-import com.rvi.application.NDefEncoder;
-import com.rvi.domain.NDefMessage;
-import com.rvi.domain.NDefWifi;
-import com.rvi.domain.NDefContact;
-import com.rvi.domain.NDefText;
-import com.rvi.domain.NDefUri;
-import com.rvi.domain.exception.NDefMessageException;
+import com.rvi.application.creator.NDefWifiCreator;
 import com.rvi.application.exception.CardCapacityException;
 import com.rvi.application.exception.ReaderServiceException;
 import com.rvi.application.exception.TlvException;
+import com.rvi.domain.NDefContact;
+import com.rvi.domain.NDefMessage;
+import com.rvi.domain.NDefText;
+import com.rvi.domain.NDefUri;
+import com.rvi.domain.NDefWifi;
+import com.rvi.domain.exception.NDefMessageException;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
-import javax.smartcardio.*;
 import java.nio.ByteBuffer;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import javax.smartcardio.*;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -48,10 +46,10 @@ class ReaderRepositoryTest
     @Test
     void readsUsingExpectedCommands() throws CardException
     {
-        byte[] expectedData = message().data();
+        final byte[] expectedData = message().data();
         channel.load(new TlvEncoder().encode(message()));
 
-        byte[] actualData = repository.read().data();
+        final byte[] actualData = repository.read().data();
 
         assertArrayEquals(expectedData, actualData);
         assertEquals(4, channel.commands.size());
@@ -59,9 +57,9 @@ class ReaderRepositoryTest
 
         for (int index = 0; index < 3; index++)
         {
-            byte page = (byte) (4 + index);
-            byte[] expectedCommand = {(byte) 0xFF, (byte) 0xB0, 0, page, 4};
-            byte[] actualCommand = channel.commands.get(index + 1).getBytes();
+            final byte page = (byte) (4 + index);
+            final byte[] expectedCommand = {(byte) 0xFF, (byte) 0xB0, 0, page, 4};
+            final byte[] actualCommand = channel.commands.get(index + 1).getBytes();
 
             assertArrayEquals(expectedCommand, actualCommand);
         }
@@ -70,28 +68,28 @@ class ReaderRepositoryTest
     @Test
     void writesBodyBeforeLengthAndVerifies() throws CardException
     {
-        NDefMessage input = message();
-        byte[] expectedInitialPage = {3, 0, (byte) 0xFE, (byte) 0x83};
-        byte[] encoded = new TlvEncoder().encode(input);
-        byte[] expectedFinalPage = Arrays.copyOf(encoded, 4);
+        final NDefMessage input = message();
+        final byte[] expectedInitialPage = {3, 0, (byte) 0xFE, (byte) 0x83};
+        final byte[] encoded = new TlvEncoder().encode(input);
+        final byte[] expectedFinalPage = Arrays.copyOf(encoded, 4);
 
         repository.write(input);
 
         assertEquals(10, channel.commands.size());
 
-        List<CommandAPDU> writeCommands = channel.commands.subList(2, 6);
-        List<CommandAPDU> readCommands = channel.commands.subList(6, 10);
-        List<Integer> actualPages = writeCommands.stream().map(CommandAPDU::getP2).toList();
-        byte[] actualInitialPage = writeCommands.getFirst().getData();
-        byte[] actualFinalPage = writeCommands.getLast().getData();
-        byte[] actualStoredData = Arrays.copyOfRange(channel.memory, 16, 28);
+        final List<CommandAPDU> writeCommands = channel.commands.subList(2, 6);
+        final List<CommandAPDU> readCommands = channel.commands.subList(6, 10);
+        final List<Integer> actualPages = writeCommands.stream().map(CommandAPDU::getP2).toList();
+        final byte[] actualInitialPage = writeCommands.getFirst().getData();
+        final byte[] actualFinalPage = writeCommands.getLast().getData();
+        final byte[] actualStoredData = Arrays.copyOfRange(channel.memory, 16, 28);
 
         assertEquals(List.of(4, 5, 6, 4), actualPages);
         assertArrayEquals(expectedInitialPage, actualInitialPage);
         assertArrayEquals(expectedFinalPage, actualFinalPage);
         assertArrayEquals(encoded, actualStoredData);
 
-        for (CommandAPDU command : writeCommands)
+        for (final CommandAPDU command : writeCommands)
         {
             assertEquals(0xFF, command.getCLA());
             assertEquals(0xD6, command.getINS());
@@ -99,7 +97,7 @@ class ReaderRepositoryTest
             assertEquals(4, command.getNc());
         }
 
-        for (CommandAPDU command : readCommands)
+        for (final CommandAPDU command : readCommands)
         {
             assertEquals(0xB0, command.getINS());
         }
@@ -108,15 +106,15 @@ class ReaderRepositoryTest
     @Test
     void padsLastPageWithoutChangingMessage() throws CardException
     {
-        NDefMessage input = new NDefEncoder().encodeURI("https://a.ch/x");
-        byte[] expectedLastPage = {0x78, (byte) 0xFE, 0, 0};
+        final NDefMessage input = new NDefEncoder().encodeURI("https://a.ch/x");
+        final byte[] expectedLastPage = {0x78, (byte) 0xFE, 0, 0};
         Arrays.fill(channel.memory, 20, channel.memory.length, (byte) 0x7F);
 
         repository.write(input);
 
-        CommandAPDU lastPageCommand = channel.commands.get(5);
-        byte[] actualLastPage = lastPageCommand.getData();
-        byte[] actualMessage = repository.read().data();
+        final CommandAPDU lastPageCommand = channel.commands.get(5);
+        final byte[] actualLastPage = lastPageCommand.getData();
+        final byte[] actualMessage = repository.read().data();
 
         assertEquals(0xD6, lastPageCommand.getINS());
         assertEquals(7, lastPageCommand.getP2());
@@ -196,20 +194,20 @@ class ReaderRepositoryTest
     @Test
     void handlesShortTlvNearTheLengthBoundary() throws CardException
     {
-        String url = "https://a.ch/" + "a".repeat(244);
-        NDefMessage input = new NDefEncoder().encodeURI(url);
+        final String url = "https://a.ch/" + "a".repeat(244);
+        final NDefMessage input = new NDefEncoder().encodeURI(url);
 
         repository.write(input);
 
-        byte[] actual = repository.read().data();
-        int highestPage = channel.commands.stream().mapToInt(CommandAPDU::getP2).max().orElseThrow();
+        final byte[] actual = repository.read().data();
+        final int highestPage = channel.commands.stream().mapToInt(CommandAPDU::getP2).max().orElseThrow();
 
         assertArrayEquals(input.data(), actual);
         assertEquals(68, highestPage);
 
-        for (CommandAPDU command : channel.commands)
+        for (final CommandAPDU command : channel.commands)
         {
-            int page = command.getP2();
+            final int page = command.getP2();
 
             assertTrue(page >= 3 && page <= 127);
         }
@@ -224,9 +222,9 @@ class ReaderRepositoryTest
 
     @ParameterizedTest
     @CsvSource({"0,9", "3,0", "3,255"})
-    void rejectsUnsupportedFirstPage(int type, int length)
+    void rejectsUnsupportedFirstPage(final int type, final int length)
     {
-        byte[] firstPage = {(byte) type, (byte) length, 0, 0};
+        final byte[] firstPage = {(byte) type, (byte) length, 0, 0};
         channel.load(firstPage);
 
         assertThrows(TlvException.class, repository::read);
@@ -235,7 +233,7 @@ class ReaderRepositoryTest
 
     @ParameterizedTest
     @ValueSource(ints = {0, 1, 3, 5})
-    void rejectsUnexpectedResponseLength(int length)
+    void rejectsUnexpectedResponseLength(final int length)
     {
         channel.readLength = length;
 
@@ -245,7 +243,7 @@ class ReaderRepositoryTest
 
     @ParameterizedTest
     @ValueSource(ints = {0x6300, 0x6982, 0x6A82})
-    void stopsOnReadStatusFailure(int status)
+    void stopsOnReadStatusFailure(final int status)
     {
         channel.failAt = 1;
         channel.status = status;
@@ -256,15 +254,15 @@ class ReaderRepositoryTest
 
     @ParameterizedTest
     @ValueSource(ints = {3, 4, 6})
-    void stopsOnWriteStatusFailure(int position)
+    void stopsOnWriteStatusFailure(final int position)
     {
-        NDefMessage input = message();
+        final NDefMessage input = message();
         channel.failAt = position;
 
         assertThrows(ReaderServiceException.class, () -> repository.write(input));
         assertEquals(position, channel.commands.size());
 
-        for (CommandAPDU command : channel.commands.subList(2, channel.commands.size()))
+        for (final CommandAPDU command : channel.commands.subList(2, channel.commands.size()))
         {
             assertEquals(0xD6, command.getINS());
         }
@@ -273,11 +271,11 @@ class ReaderRepositoryTest
     @Test
     void propagatesDisconnectionWithoutRetry()
     {
-        NDefMessage input = message();
-        CardException expected = channel.disconnection;
+        final NDefMessage input = message();
+        final CardException expected = channel.disconnection;
         channel.disconnectAt = 2;
 
-        ReaderServiceException actual = assertThrows(ReaderServiceException.class, () -> repository.write(input));
+        final ReaderServiceException actual = assertThrows(ReaderServiceException.class, () -> repository.write(input));
 
         assertSame(expected, actual.getCause());
         assertEquals(2, channel.commands.size());
@@ -296,7 +294,7 @@ class ReaderRepositoryTest
     @Test
     void failsWhenVerificationCannotRead()
     {
-        NDefMessage input = message();
+        final NDefMessage input = message();
         channel.failAt = 7;
 
         assertThrows(ReaderServiceException.class, () -> repository.write(input));
@@ -306,10 +304,10 @@ class ReaderRepositoryTest
     @Test
     void detectsDifferentReadBackData()
     {
-        NDefMessage input = message();
+        final NDefMessage input = message();
         channel.corrupt = true;
 
-        ReaderServiceException actual = assertThrows(ReaderServiceException.class, () -> repository.write(input));
+        final ReaderServiceException actual = assertThrows(ReaderServiceException.class, () -> repository.write(input));
 
         assertEquals("Verification failed", actual.getMessage());
     }
@@ -400,6 +398,31 @@ class ReaderRepositoryTest
         assertArrayEquals(message.data(), repository.read().data());
     }
 
+    @Test
+    void stopsAtAnUnexpectedWriteResponseEvenWithSuccessStatus()
+    {
+        channel.writeResponseLength = 1;
+        assertThrows(ReaderServiceException.class, () -> repository.write(message()));
+        assertEquals(3, channel.commands.size());
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {0x80, 0x81, 0xFD})
+    void refusesInvalidRecoveryCountsBeforeUpdatingMemory(final int count)
+    {
+        channel.memory[19] = (byte) count;
+        if (count == 0xFD)
+        {
+            assertThrows(CardCapacityException.class, () -> repository.write(message()));
+        }
+        else
+        {
+            assertThrows(TlvException.class, () -> repository.write(message()));
+        }
+        assertEquals(2, channel.commands.size());
+        assertTrue(channel.commands.stream().noneMatch(command -> command.getINS() == 0xD6));
+    }
+
     private static class FakeChannel extends CardChannel
     {
         private final byte[] memory = new byte[520];
@@ -410,6 +433,7 @@ class ReaderRepositoryTest
         private int disconnectAt = -1;
         private int status = 0x6982;
         private int readLength = 4;
+        private int writeResponseLength;
         private boolean corrupt;
 
         FakeChannel()
@@ -421,16 +445,16 @@ class ReaderRepositoryTest
             memory[18] = (byte) 0xFE;
         }
 
-        void load(byte[] data)
+        void load(final byte[] data)
         {
             System.arraycopy(data, 0, memory, 16, data.length);
         }
 
         @Override
-        public ResponseAPDU transmit(CommandAPDU command) throws CardException
+        public ResponseAPDU transmit(final CommandAPDU command) throws CardException
         {
             commands.add(command);
-            int commandNumber = commands.size();
+            final int commandNumber = commands.size();
 
             if (commandNumber == disconnectAt)
             {
@@ -442,21 +466,21 @@ class ReaderRepositoryTest
                 return response(new byte[0], status);
             }
 
-            int page = command.getP2();
-            int offset = page * 4;
-            int instruction = command.getINS();
+            final int page = command.getP2();
+            final int offset = page * 4;
+            final int instruction = command.getINS();
 
             if (instruction == 0xD6)
             {
-                byte[] data = command.getData();
+                final byte[] data = command.getData();
                 System.arraycopy(data, 0, memory, offset, data.length);
 
-                return response(new byte[0], 0x9000);
+                return response(new byte[writeResponseLength], 0x9000);
             }
 
             if (instruction == 0xB0)
             {
-                byte[] data = Arrays.copyOfRange(memory, offset, offset + readLength);
+                final byte[] data = Arrays.copyOfRange(memory, offset, offset + readLength);
 
                 if (corrupt && page == 5 && data.length == 4)
                 {
@@ -469,9 +493,9 @@ class ReaderRepositoryTest
             throw new AssertionError("Unexpected instruction: " + instruction);
         }
 
-        private ResponseAPDU response(byte[] data, int status)
+        private ResponseAPDU response(final byte[] data, final int status)
         {
-            byte[] result = Arrays.copyOf(data, data.length + 2);
+            final byte[] result = Arrays.copyOf(data, data.length + 2);
             result[data.length] = (byte) (status >>> 8);
             result[data.length + 1] = (byte) status;
 

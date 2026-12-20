@@ -1,7 +1,7 @@
 package com.rvi.domain;
 
-import com.rvi.domain.exception.NDefMessageException;
 import com.rvi.domain.NDefMessage;
+import com.rvi.domain.exception.NDefMessageException;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -32,9 +32,9 @@ public final class NDefMessageTest
     @Test
     void acceptsSingleRecord()
     {
-        byte[] expected = singleMessage();
+        final byte[] expected = singleMessage();
 
-        NDefMessage message = new NDefMessage(expected);
+        final NDefMessage message = new NDefMessage(expected);
 
         assertArrayEquals(expected, message.data());
     }
@@ -53,9 +53,9 @@ public final class NDefMessageTest
     @Test
     void acceptsMultipleRecords()
     {
-        byte[] expected = multipleMessages();
+        final byte[] expected = multipleMessages();
 
-        NDefMessage message = new NDefMessage(expected);
+        final NDefMessage message = new NDefMessage(expected);
 
         assertArrayEquals(expected, message.data());
     }
@@ -69,12 +69,12 @@ public final class NDefMessageTest
     @Test
     void rejectsEveryTruncatedPrefix()
     {
-        byte[] validData = singleMessage();
+        final byte[] validData = singleMessage();
 
         for (int length = 0; length < validData.length; length++)
         {
-            byte[] truncatedData = Arrays.copyOf(validData, length);
-            String description = "Truncated length: " + length;
+            final byte[] truncatedData = Arrays.copyOf(validData, length);
+            final String description = "Truncated length: " + length;
 
             assertThrows(NDefMessageException.class, () -> new NDefMessage(truncatedData), description);
         }
@@ -82,9 +82,9 @@ public final class NDefMessageTest
 
     @ParameterizedTest
     @CsvSource({"0,0", "0,81", "0,145", "0,241", "0,193", "0,217", "0,210", "1,0", "1,2", "2,0", "2,6", "2,255", "3,84", "4,255"})
-    void rejectsCorruptedFields(int offset, int value)
+    void rejectsCorruptedFields(final int offset, final int value)
     {
-        byte[] data = singleMessage();
+        final byte[] data = singleMessage();
         data[offset] = (byte) value;
 
         assertThrows(NDefMessageException.class, () -> new NDefMessage(data));
@@ -92,9 +92,9 @@ public final class NDefMessageTest
 
     @ParameterizedTest
     @CsvSource({"0,209", "9,209", "9,17"})
-    void rejectsInvalidRecordFlags(int offset, int header)
+    void rejectsInvalidRecordFlags(final int offset, final int header)
     {
-        byte[] data = multipleMessages();
+        final byte[] data = multipleMessages();
         data[offset] = (byte) header;
 
         assertThrows(NDefMessageException.class, () -> new NDefMessage(data));
@@ -103,7 +103,7 @@ public final class NDefMessageTest
     @Test
     void rejectsIncompleteLastRecord()
     {
-        byte[] data = {(byte) 0x91, 1, 5, 0x55, 4, 0x61, 0x2E, 0x63, 0x68, 0x51, 1};
+        final byte[] data = {(byte) 0x91, 1, 5, 0x55, 4, 0x61, 0x2E, 0x63, 0x68, 0x51, 1};
 
         assertThrows(NDefMessageException.class, () -> new NDefMessage(data));
     }
@@ -131,9 +131,9 @@ public final class NDefMessageTest
     @Test
     void protectsAgainstInputMutation()
     {
-        byte[] input = singleMessage();
-        byte[] expected = singleMessage();
-        NDefMessage message = new NDefMessage(input);
+        final byte[] input = singleMessage();
+        final byte[] expected = singleMessage();
+        final NDefMessage message = new NDefMessage(input);
 
         Arrays.fill(input, (byte) 0);
 
@@ -143,10 +143,10 @@ public final class NDefMessageTest
     @Test
     void protectsAgainstOutputMutation()
     {
-        NDefMessage message = new NDefMessage(singleMessage());
-        byte[] expected = singleMessage();
-        byte[] firstCopy = message.data();
-        byte[] secondCopy = message.data();
+        final NDefMessage message = new NDefMessage(singleMessage());
+        final byte[] expected = singleMessage();
+        final byte[] firstCopy = message.data();
+        final byte[] secondCopy = message.data();
 
         Arrays.fill(firstCopy, (byte) 0);
 
@@ -156,13 +156,20 @@ public final class NDefMessageTest
     }
 
     @Test
+    void summarizesLengthWithoutLoggingThePayload()
+    {
+        final NDefMessage message = new NDefMessage(singleMessage());
+        assertEquals("NDefMessage[length=9]", message.toString());
+    }
+
+    @Test
     void rejectsRandomMalformedMessagesWithDomainException()
     {
-        Random random = new Random(450);
+        final Random random = new Random(450);
 
         for (int iteration = 0; iteration < 200; iteration++)
         {
-            byte[] data = new byte[8 + random.nextInt(250)];
+            final byte[] data = new byte[8 + random.nextInt(250)];
             random.nextBytes(data);
 
             data[0] = 0;

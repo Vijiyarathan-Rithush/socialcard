@@ -5,7 +5,7 @@ import com.rvi.domain.exception.NDefValueException;
 import java.nio.charset.StandardCharsets;
 
 /**
- * Creates an exception describing the failure.
+ * One open or WPA2-Personal/AES Wi-Fi credential. The encoded password is readable on the tag.
  *
  * @param ssid the network name in UTF-8
  * @param authentication the Wi-Fi authentication mode
@@ -14,9 +14,13 @@ import java.nio.charset.StandardCharsets;
  */
 public record NDefWifi(String ssid, WifiAuthentication authentication, WifiEncryption encryption, String password) implements NDefContent
 {
+    /**
+     * Validates the supplied fields.
+     *
+     * @throws NDefValueException if the SSID is outside the 1–32 UTF-8 byte range or the key and security settings are inconsistent
+     */
     public NDefWifi
     {
-
         if (ssid == null || ssid.isEmpty() || !StandardCharsets.UTF_8.newEncoder().canEncode(ssid)
                 || ssid.getBytes(StandardCharsets.UTF_8).length > 32)
         {
@@ -35,7 +39,6 @@ public record NDefWifi(String ssid, WifiAuthentication authentication, WifiEncry
 
         if (authentication == WifiAuthentication.OPEN)
         {
-
             if (encryption != WifiEncryption.NONE || !password.isEmpty())
             {
                 throw new NDefValueException("Open Wi-Fi requires no encryption and no password");
@@ -43,7 +46,6 @@ public record NDefWifi(String ssid, WifiAuthentication authentication, WifiEncry
         }
         else
         {
-
             if (encryption != WifiEncryption.AES)
             {
                 throw new NDefValueException("WPA2-Personal requires AES encryption");

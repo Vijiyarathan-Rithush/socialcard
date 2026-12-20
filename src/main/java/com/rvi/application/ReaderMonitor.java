@@ -1,20 +1,19 @@
 package com.rvi.application;
 
-import javax.smartcardio.CardException;
-import javax.smartcardio.CardTerminal;
 import java.util.Objects;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
-import java.util.concurrent.atomic.AtomicBoolean;
+import javax.smartcardio.CardException;
+import javax.smartcardio.CardTerminal;
 
 /**
  * Reports card insertion and removal on one PC/SC terminal.
  *
  * The monitor runs callbacks on a background thread. Start it once and close it when finished. It does not open a card connection. A callback may still be running when close returns.
  *
- * <p>Example (with the corresponding SocialCard types imported):
+ * <p>Given a terminal and an {@link IReaderListener}, monitor until input arrives.
  * <pre>{@code
- * try (ReaderMonitor monitor = new ReaderMonitor(terminal, listener))
+ * try (final ReaderMonitor monitor = new ReaderMonitor(terminal, listener))
  * {
  *     monitor.start();
  *     System.in.read();
@@ -23,12 +22,13 @@ import java.util.concurrent.atomic.AtomicBoolean;
  */
 public final class ReaderMonitor implements AutoCloseable
 {
+    private static final int POLL_TIMEOUT_MILLIS = 500;
+
     private final CardTerminal terminal;
     private final IReaderListener listener;
 
-    private final AtomicBoolean started = new AtomicBoolean();
-    private final AtomicBoolean running = new AtomicBoolean();
-    private static final int TIMEOUT = 500;
+    private boolean started;
+    private volatile boolean running;
     private final ExecutorService executor = Executors.newSingleThreadExecutor();
 
     /**
@@ -44,16 +44,18 @@ public final class ReaderMonitor implements AutoCloseable
     }
 
     /**
-     * Starts background polling. A monitor can be started only once.
+     * Starts background polling. A polling or callback failure ends monitoring.
+     *
+     * @throws IllegalStateException if the monitor has already started or closed
      */
     public synchronized void start()
     {
-
-        if (!started.compareAndSet(false, true))
+        if (started)
         {
             throw new IllegalStateException("Monitor already started or closed");
         }
-        running.set(true);
+        started = true;
+        running = true;
         executor.submit(this::monitor);
     }
 
@@ -61,60 +63,55 @@ public final class ReaderMonitor implements AutoCloseable
     {
         try
         {
-            while (running.get())
+            while (running)
             {
-
-                if (!terminal.waitForCardPresent(TIMEOUT))
+                if (!terminal.waitForCardPresent(POLL_TIMEOUT_MILLIS))
                 {
                     continue;
                 }
 
-                if (!running.get())
+                if (!running)
                 {
                     return;
                 }
 
                 listener.onCardInserted(terminal);
 
-                while (running.get())
+                while (running)
                 {
-
-                    if (terminal.waitForCardAbsent(TIMEOUT))
+                    if (terminal.waitForCardAbsent(POLL_TIMEOUT_MILLIS))
                     {
-
-                        if (running.get())
+                        if (running)
                         {
                             listener.onCardRemoved(terminal);
                         }
                         break;
                     }
                 }
-
             }
         }
-        catch (CardException | RuntimeException ex)
+        catch (final CardException | RuntimeException ex)
         {
-
-            if (running.get())
+            if (running)
             {
                 listener.onError(ex);
             }
         }
         finally
         {
-            running.set(false);
+            running = false;
             executor.shutdown();
         }
     }
 
     /**
-     * Releases resources owned by this object.
+     * Requests shutdown without waiting for an active poll or callback to return.
      */
     @Override
     public synchronized void close()
     {
-        started.set(true);
-        running.set(false);
+        started = true;
+        running = false;
         executor.shutdown();
     }
 }

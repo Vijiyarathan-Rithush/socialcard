@@ -7,6 +7,9 @@ package com.rvi.application.exception;
  */
 public final class CardCapacityException extends ReaderServiceException
 {
+    @java.io.Serial
+    private static final long serialVersionUID = -5985347331644925411L;
+
     /**
      * Creates an exception describing the failure.
      *

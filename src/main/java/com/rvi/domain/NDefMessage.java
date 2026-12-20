@@ -5,12 +5,13 @@ import com.rvi.domain.exception.NDefValueException;
 
 import java.nio.ByteBuffer;
 import java.nio.charset.CharacterCodingException;
-import java.nio.charset.CodingErrorAction;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 
 /**
- * Creates an exception describing the failure.
+ * An immutable sequence of supported NDEF records without TLV framing.
+ * The constructor checks record boundaries, flags, types and well-known payloads.
+ * Use {@link com.rvi.application.NDefDecoder} to interpret URIs and MIME payloads.
  *
  * @param data the encoded bytes
  */
@@ -24,9 +25,13 @@ public record NDefMessage(byte[] data)
     private static final int TYPE_NAME_FORMAT_MASK = 0x07;
     private static final int WELL_KNOWN_TYPE = 0x01;
 
+    /**
+     * Copies the input before validating the complete message.
+     *
+     * @throws NDefMessageException if the input is empty, malformed or uses unsupported record flags or types
+     */
     public NDefMessage
     {
-
         if (data == null || data.length == 0)
         {
             throw new NDefMessageException("NDEF data is missing or empty");
@@ -39,7 +44,6 @@ public record NDefMessage(byte[] data)
 
         while (input.hasRemaining())
         {
-
             if (input.remaining() < 2)
             {
                 throw new NDefMessageException("Incomplete record header");
@@ -72,11 +76,22 @@ public record NDefMessage(byte[] data)
             }
 
             final byte[] type = new byte[typeLength];
-            final byte[] payload = new byte[(int) payloadLength];
             input.get(type);
-            input.get(payload);
-
-            validateValue(typeNameFormat, type, payload);
+            if (typeNameFormat == WELL_KNOWN_TYPE)
+            {
+                final byte[] payload = new byte[(int) payloadLength];
+                input.get(payload);
+                validateWellKnown(type, payload);
+            }
+            else
+            {
+                final String mimeType = new String(type, StandardCharsets.US_ASCII);
+                if (!mimeType.equals("text/vcard") && !mimeType.equals("application/vnd.wfa.wsc"))
+                {
+                    throw new NDefMessageException("Unsupported MIME type");
+                }
+                input.position(input.position() + (int) payloadLength);
+            }
 
             if (messageEnd != !input.hasRemaining())
             {
@@ -87,83 +102,66 @@ public record NDefMessage(byte[] data)
         }
     }
 
-    private static void validateValue(final int typeNameFormat, final byte[] type, final byte[] payload)
+    private static void validateWellKnown(final byte[] type, final byte[] payload)
     {
-
-        if (typeNameFormat == WELL_KNOWN_TYPE)
+        if (type.length != 1)
         {
+            throw new NDefMessageException("Expected a one-byte well-known type");
+        }
 
-            if (type.length != 1)
+        if (type[0] == 0x55)
+        {
+            if (Byte.toUnsignedInt(payload[0]) > 0x23)
             {
-                throw new NDefMessageException("Expected a one-byte well-known type");
+                throw new NDefMessageException("Unsupported URI prefix");
             }
 
-            if (type[0] == 0x55)
+            decodeUtf8(payload, 1, payload.length);
+        }
+        else if (type[0] == 0x54)
+        {
+            final int status = Byte.toUnsignedInt(payload[0]);
+            final int languageLength = status & 0x3F;
+
+            if ((status & 0xC0) != 0 || languageLength == 0 || languageLength + 1 >= payload.length)
             {
-
-                if (Byte.toUnsignedInt(payload[0]) > 0x23)
-                {
-                    throw new NDefMessageException("Unsupported URI prefix");
-                }
-
-                decodeUtf8(Arrays.copyOfRange(payload, 1, payload.length));
+                throw new NDefMessageException("Expected a UTF-8 text value with a language and text");
             }
-            else if (type[0] == 0x54)
+
+            final String language = decodeUtf8(payload, 1, languageLength + 1);
+            final String text = decodeUtf8(payload, languageLength + 1, payload.length);
+
+            try
             {
-                final int status = Byte.toUnsignedInt(payload[0]);
-                final int languageLength = status & 0x3F;
-
-                if ((status & 0xC0) != 0 || languageLength == 0 || languageLength + 1 >= payload.length)
-                {
-                    throw new NDefMessageException("Expected a UTF-8 text value with a language and text");
-                }
-
-                final String language = decodeUtf8(Arrays.copyOfRange(payload, 1, languageLength + 1));
-                final String text = decodeUtf8(Arrays.copyOfRange(payload, languageLength + 1, payload.length));
-
-                try
-                {
-                    new NDefText(text, language);
-                }
-                catch (NDefValueException exception)
-                {
-                    throw new NDefMessageException("Invalid text language");
-                }
+                new NDefText(text, language);
             }
-            else
+            catch (final NDefValueException exception)
             {
-                throw new NDefMessageException("Unsupported well-known type");
+                throw new NDefMessageException("Invalid text language", exception);
             }
         }
         else
         {
-            final String mimeType = new String(type, StandardCharsets.US_ASCII);
-
-            if (!mimeType.equals("text/vcard") && !mimeType.equals("application/vnd.wfa.wsc"))
-            {
-                throw new NDefMessageException("Unsupported MIME type");
-            }
+            throw new NDefMessageException("Unsupported well-known type");
         }
     }
 
-    private static String decodeUtf8(final byte[] data)
+    private static String decodeUtf8(final byte[] data, final int start, final int end)
     {
         try
         {
-            return StandardCharsets.UTF_8.newDecoder().onMalformedInput(CodingErrorAction.REPORT).onUnmappableCharacter(CodingErrorAction.REPORT).decode(ByteBuffer.wrap(data)).toString();
+            return StandardCharsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(data, start, end - start)).toString();
         }
-        catch (CharacterCodingException exception)
+        catch (final CharacterCodingException exception)
         {
-            throw new NDefMessageException("Invalid UTF-8 content");
+            throw new NDefMessageException("Invalid UTF-8 content", exception);
         }
     }
 
     private static long readPayloadLength(final ByteBuffer input, final boolean shortRecord)
     {
-
         if (shortRecord)
         {
-
             if (input.remaining() < 1)
             {
                 throw new NDefMessageException("Incomplete payload length");
@@ -173,7 +171,6 @@ public record NDefMessage(byte[] data)
         }
         else
         {
-
             if (input.remaining() < Integer.BYTES)
             {
                 throw new NDefMessageException("Incomplete payload length");
@@ -181,6 +178,13 @@ public record NDefMessage(byte[] data)
 
             return Integer.toUnsignedLong(input.getInt());
         }
+    }
+
+    /** Returns the encoded length without exposing the payload. */
+    @Override
+    public String toString()
+    {
+        return "NDefMessage[length=" + data.length + "]";
     }
 
     /**

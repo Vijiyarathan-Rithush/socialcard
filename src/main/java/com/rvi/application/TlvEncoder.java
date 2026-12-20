@@ -10,9 +10,10 @@ import java.nio.ByteBuffer;
  *
  * The output includes the NDEF type, a short or extended length and a terminator. It does not include page padding or perform card I/O.
  *
- * <p>Example (with the corresponding SocialCard types imported):
+ * <p>Example with the corresponding types imported
  * <pre>{@code
- * byte[] tlv = new TlvEncoder().encode(message);
+ * final NDefMessage message = new NDefEncoder().encodeURI("https://example.org");
+ * final byte[] tlv = new TlvEncoder().encode(message);
  * }</pre>
  */
 public final class TlvEncoder
@@ -22,15 +23,20 @@ public final class TlvEncoder
     private static final int TERMINATOR = 0xFE;
     private static final int MAX_NDEF_LENGTH = 0xFFFE;
 
+    /** Creates a stateless encoder for terminated NDEF TLVs. */
+    public TlvEncoder()
+    {
+    }
+
     /**
      * Wraps the message in an NDEF TLV with a terminator. Extended length is used when needed.
      *
      * @param message the validated NDEF message
      * @return the complete TLV bytes
+     * @throws TlvException if the message is missing or exceeds 65,534 bytes
      */
     public byte[] encode(final NDefMessage message)
     {
-
         if (message == null)
         {
             throw new TlvException("NDEF message is missing");

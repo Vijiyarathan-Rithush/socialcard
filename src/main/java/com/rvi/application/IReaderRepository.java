@@ -21,7 +21,9 @@ public interface IReaderRepository
      */
     NDefMessage read() throws CardException;
     /**
-     * Replaces the mapped NDEF message and verifies it by reading it back. An interrupted write can leave changed bytes. Reconnect and inspect the intended card before retrying.
+     * Writes and verifies a message. A factory-blank Classic 1K can be initialized
+     * automatically, changing its sector permissions. After an interruption,
+     * reconnect and inspect the intended card before retrying.
      *
      * @param message the message to write
      * @throws com.rvi.application.exception.CardCapacityException if the message does not fit

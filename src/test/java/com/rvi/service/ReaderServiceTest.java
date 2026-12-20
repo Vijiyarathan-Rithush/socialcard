@@ -1,14 +1,14 @@
 package com.rvi.service;
 
-import com.rvi.service.ReaderService;
 import com.rvi.application.IReaderRepository;
 import com.rvi.application.exception.NDefEncodingException;
 import com.rvi.application.exception.ReaderServiceException;
 import com.rvi.domain.NDefMessage;
+import com.rvi.service.ReaderService;
 import org.junit.jupiter.api.Test;
 
-import javax.smartcardio.CardException;
 import java.util.List;
+import javax.smartcardio.CardException;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -42,10 +42,10 @@ class ReaderServiceTest
     @Test
     void encodesSingleUrlWithoutHardware()
     {
-        String url = "https://a.ch";
-        byte[] expected = message().data();
+        final String url = "https://a.ch";
+        final byte[] expected = message().data();
 
-        byte[] actual = service.encodeURI(url).data();
+        final byte[] actual = service.encodeURI(url).data();
 
         assertArrayEquals(expected, actual);
         assertEquals(0, repository.reads);
@@ -55,12 +55,12 @@ class ReaderServiceTest
     @Test
     void encodesMultipleUrlsWithoutHardware()
     {
-        List<String> urls = List.of("https://a.ch", "https://b.ch");
+        final List<String> urls = List.of("https://a.ch", "https://b.ch");
 
-        byte[] actual = service.encodeURIs(urls).data();
-        int recordLength = actual.length;
-        int firstHeader = Byte.toUnsignedInt(actual[0]);
-        int lastHeader = Byte.toUnsignedInt(actual[9]);
+        final byte[] actual = service.encodeURIs(urls).data();
+        final int recordLength = actual.length;
+        final int firstHeader = Byte.toUnsignedInt(actual[0]);
+        final int lastHeader = Byte.toUnsignedInt(actual[9]);
 
         assertEquals(18, recordLength);
         assertEquals(0x91, firstHeader);
@@ -72,8 +72,8 @@ class ReaderServiceTest
     @Test
     void rejectsInvalidInputWithoutHardware()
     {
-        String invalidUrl = "a.ch";
-        List<String> emptyUrls = List.of();
+        final String invalidUrl = "a.ch";
+        final List<String> emptyUrls = List.of();
 
         assertThrows(NDefEncodingException.class, () -> service.encodeURI(invalidUrl));
         assertThrows(NDefEncodingException.class, () -> service.encodeURIs(emptyUrls));
@@ -84,10 +84,10 @@ class ReaderServiceTest
     @Test
     void readsExactlyOnce() throws CardException
     {
-        NDefMessage expected = message();
+        final NDefMessage expected = message();
         repository.result = expected;
 
-        NDefMessage actual = service.read();
+        final NDefMessage actual = service.read();
 
         assertSame(expected, actual);
         assertEquals(1, repository.reads);
@@ -97,7 +97,7 @@ class ReaderServiceTest
     @Test
     void writesOriginalMessageExactlyOnce() throws CardException
     {
-        NDefMessage input = message();
+        final NDefMessage input = message();
 
         service.write(input);
 
@@ -109,10 +109,10 @@ class ReaderServiceTest
     @Test
     void propagatesReadFailureWithoutRetry()
     {
-        CardException expected = new CardException("Reader disconnected");
+        final CardException expected = new CardException("Reader disconnected");
         repository.failure = expected;
 
-        ReaderServiceException actual = assertThrows(ReaderServiceException.class, service::read);
+        final ReaderServiceException actual = assertThrows(ReaderServiceException.class, service::read);
 
         assertSame(expected, actual.getCause());
         assertEquals(1, repository.reads);
@@ -121,11 +121,11 @@ class ReaderServiceTest
     @Test
     void propagatesWriteFailureWithoutRetry()
     {
-        NDefMessage input = message();
-        CardException expected = new CardException("Card removed");
+        final NDefMessage input = message();
+        final CardException expected = new CardException("Card removed");
         repository.failure = expected;
 
-        ReaderServiceException actual = assertThrows(ReaderServiceException.class, () -> service.write(input));
+        final ReaderServiceException actual = assertThrows(ReaderServiceException.class, () -> service.write(input));
 
         assertSame(expected, actual.getCause());
         assertEquals(1, repository.writes);
@@ -169,7 +169,7 @@ class ReaderServiceTest
         }
 
         @Override
-        public void write(NDefMessage message) throws CardException
+        public void write(final NDefMessage message) throws CardException
         {
             writes++;
 

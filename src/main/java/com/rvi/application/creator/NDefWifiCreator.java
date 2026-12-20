@@ -9,9 +9,9 @@ import com.rvi.domain.WifiEncryption;
  *
  * The defaults are WPA2-Personal and AES. An open network needs OPEN authentication, NONE encryption and no password. A written tag exposes its credentials to readers.
  *
- * <p>Example (with the corresponding SocialCard types imported):
+ * <p>Example with the corresponding types imported
  * <pre>{@code
- * NDefWifi guest = new NDefWifiCreator().ssid("Guest")
+ * final NDefWifi guest = new NDefWifiCreator().ssid("Guest")
  *         .authentication(WifiAuthentication.OPEN)
  *         .encryption(WifiEncryption.NONE).build();
  * }</pre>
@@ -22,6 +22,11 @@ public final class NDefWifiCreator
     private WifiAuthentication authentication = WifiAuthentication.WPA2_PERSONAL;
     private WifiEncryption encryption = WifiEncryption.AES;
     private String password;
+
+    /** Starts a credential with WPA2-Personal authentication and AES encryption. */
+    public NDefWifiCreator()
+    {
+    }
 
     /**
      * Sets the network name, limited to 32 UTF-8 bytes.
@@ -75,6 +80,7 @@ public final class NDefWifiCreator
      * Validates the collected values and creates an immutable result without accessing hardware.
      *
      * @return the validated value
+     * @throws com.rvi.domain.exception.NDefValueException if the collected fields are invalid
      */
     public NDefWifi build()
     {

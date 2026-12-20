@@ -7,10 +7,13 @@ package com.rvi.domain.exception;
  */
 public final class NDefValueException extends RuntimeException
 {
+    @java.io.Serial
+    private static final long serialVersionUID = 1381685113658216593L;
+
     /**
      * Creates an exception describing the failure.
      *
-     * @param message the validated NDEF message
+     * @param message the reason for the failure
      */
     public NDefValueException(final String message)
     {
@@ -20,7 +23,7 @@ public final class NDefValueException extends RuntimeException
     /**
      * Creates an exception describing the failure.
      *
-     * @param message the validated NDEF message
+     * @param message the reason for the failure
      * @param cause the underlying failure
      */
     public NDefValueException(final String message, final Throwable cause)

@@ -7,16 +7,20 @@ import java.util.IllformedLocaleException;
 import java.util.Locale;
 
 /**
- * Creates an exception describing the failure.
+ * A nonempty UTF-8 text record with a BCP 47 language tag.
  *
  * @param text the text content
  * @param language the BCP 47 language tag
  */
 public record NDefText(String text, String language) implements NDefContent
 {
+    /**
+     * Validates the supplied fields.
+     *
+     * @throws NDefValueException if the text is empty or malformed, or the language tag is invalid or exceeds 63 ASCII bytes
+     */
     public NDefText
     {
-
         if (text == null || text.isEmpty())
         {
             throw new NDefValueException("Text is missing or empty");
@@ -36,7 +40,7 @@ public record NDefText(String text, String language) implements NDefContent
         {
             new Locale.Builder().setLanguageTag(language).build();
         }
-        catch (IllformedLocaleException exception)
+        catch (final IllformedLocaleException exception)
         {
             throw new NDefValueException("Invalid language tag", exception);
         }

@@ -1,5 +1,11 @@
 package com.rvi.service;
 
+import java.nio.ByteBuffer;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HexFormat;
+import java.util.List;
+import java.util.function.BiFunction;
 import javax.smartcardio.ATR;
 import javax.smartcardio.Card;
 import javax.smartcardio.CardChannel;
@@ -7,12 +13,6 @@ import javax.smartcardio.CardException;
 import javax.smartcardio.CardTerminal;
 import javax.smartcardio.CommandAPDU;
 import javax.smartcardio.ResponseAPDU;
-import java.nio.ByteBuffer;
-import java.util.ArrayList;
-import java.util.Arrays;
-import java.util.HexFormat;
-import java.util.List;
-import java.util.function.BiFunction;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -269,7 +269,7 @@ final class ClassicTestTerminal extends CardTerminal
 
             if (factoryFixture && command.getINS() == 0x86)
             {
-                int sector = Byte.toUnsignedInt(command.getData()[2]) / 4;
+                final int sector = Byte.toUnsignedInt(command.getData()[2]) / 4;
                 if (!Arrays.equals(slotZero, Arrays.copyOf(blocks[sector * 4 + 3], 6)))
                 {
                     authenticatedSector = -1;
