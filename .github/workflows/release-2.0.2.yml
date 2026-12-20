@@ -1,0 +1,37 @@
+name: Publish SocialCard 2.0.2
+on:
+  push:
+    branches: [release/2.0.2]
+    paths: [.github/workflows/release-2.0.2.yml]
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Create the GitHub release at the verified commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: Vijiyarathan-Rithush/socialcard
+          TARGET: 0a0fa94455aec03e7a0a62e2e317ca86cc2ffa86
+        run: |
+          set -eu
+          test "$(gh api repos/$GH_REPO/git/ref/heads/main --jq .object.sha)" = "$TARGET"
+          test "$(gh api repos/$GH_REPO/git/commits/$TARGET --jq .tree.sha)" = "e44ad7aba2b8fa1e564876df2e9db02b8bbd1c04"
+          gh release create v2.0.2 --target "$TARGET" --title "SocialCard 2.0.2" --notes-file - <<'NOTES'
+          SocialCard 2.0.2 is a Java 25 maintenance release for NTAG215 and MIFARE Classic 1K.
+          
+          ### Changes
+          - Release the reader reservation after a failed NTAG215 exchange and reject unexpected write responses.
+          - Catch `CardCommunicationException` for transport or verification failures. Existing handlers for `ReaderServiceException` continue to work.
+          - Reject malformed Unicode in URIs, invalid vCard formatted names and incorrect lengths in known Wi-Fi attributes. Preserve underlying validation errors.
+          - Separate the vCard and Wi-Fi codecs, reduce unnecessary copying and improve reader lifecycle documentation.
+          
+          ### Compatibility and testing
+          All existing public API signatures are retained. The suite covers 286 tests, including simulated card removal and lost write acknowledgements. Physical reader and card acceptance is still pending.
+          
+          A normal write can initialize an eligible factory-blank Classic 1K. After an interrupted update, reconnect to the intended card and inspect its contents before retrying.
+          
+          [Getting started](https://github.com/Vijiyarathan-Rithush/socialcard/blob/v2.0.2/README.md) · [API reference](https://docs.rithush.dev/socialcard/reference/)
+          NOTES
