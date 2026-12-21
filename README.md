@@ -24,10 +24,11 @@ service (Windows Smart Card or Linux `pcscd`). Offline examples need no reader.
 
 ## Maven installation
 
-To use version 2.0.2 from this checkout, run `mvn clean install` in the repository
-root first. This installs the JAR in your local Maven repository.
+With JDK 25, add this dependency to the `dependencies` section of your
+application's `pom.xml`. Maven downloads SocialCard 2.0.2 from Maven Central;
+you do not need to clone this repository. Run `mvn clean install` here only if
+you want to build and install SocialCard from source.
 
-Add this dependency to the `dependencies` section of your application's `pom.xml`.
 The application can supply its preferred SLF4J 2.x logging provider.
 
 ```xml
@@ -39,6 +40,8 @@ The application can supply its preferred SLF4J 2.x logging provider.
 ```
 
 ## Quick start
+
+[SocialCard 2.0.2 API reference](https://docs.rithush.dev/socialcard/api/2.0.2/index.html)
 
 Save each Java example in its own file using the class name. Run `QuickStart`
 to encode a link and decode it back to `[https://example.org]`.
